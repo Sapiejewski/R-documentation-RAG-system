@@ -1,0 +1,133 @@
+"""Compare answers with and without RAG on a question set (eval/answers/*.json).
+
+Every question is asked twice: the same model, the same question; the only difference is the
+documentation in the prompt (rag/generation). For each answer we record:
+
+    correct    the answer contains every required piece of code (`mentions`), e.g. "pick(";
+               a proxy, checked automatically -- the full answers are saved to be read
+    retrieved  with RAG: the rank of the first chunk from a help page that answers the question
+               (`docs`), so a wrong answer can be told apart: retrieval missed it, or the model
+               had the right page and still answered wrong
+"""
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from pydantic import TypeAdapter
+
+from rag.evaluation.retrieval import rank_of_first_relevant
+from rag.generation.answer import Answer
+from rag.schemas import AnswerCase
+
+
+def load_answer_cases(path: Path) -> list[AnswerCase]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Question set {path} not found.")
+    return TypeAdapter(list[AnswerCase]).validate_json(path.read_bytes())
+
+
+def mentions_in(text: str, mentions: Sequence[str]) -> tuple[str, ...]:
+    """The required pieces of code found in `text`, each as a whole name: "let(" is found in
+    "let(x = 1)" but not in "outlet(", ".by" not in "x.by" nor in ".byte"."""
+
+    def pattern(mention: str) -> str:
+        whole = rf"(?<![\w.]){re.escape(mention)}"  # nothing name-like right before it
+        ends_in_name = mention[-1].isalnum() or mention[-1] in "._"
+        return whole + r"(?![\w.])" if ends_in_name else whole  # and, for a name, nothing after
+
+    return tuple(m for m in mentions if re.search(pattern(m), text))
+
+
+@dataclass(frozen=True)
+class Graded:
+    answer: Answer
+    found: tuple[str, ...]  # which of the case's `mentions` the answer contains
+    correct: bool  # all of them
+    retrieval_rank: int | None  # with RAG: rank of the first chunk from a `docs` page; else None
+
+
+def grade(case: AnswerCase, answer: Answer) -> Graded:
+    found = mentions_in(answer.text, case.mentions)
+    rank = rank_of_first_relevant(list(answer.hits), tuple(case.docs)) if answer.used_rag else None
+    return Graded(answer, found, len(found) == len(case.mentions), rank)
+
+
+@dataclass(frozen=True)
+class Comparison:
+    case: AnswerCase
+    with_rag: Graded
+    without_rag: Graded
+
+
+def compare(
+    cases: Sequence[AnswerCase],
+    ask: Callable[[str, bool], Answer],
+    progress: Callable[[int, Comparison], None] = lambda i, c: None,
+) -> list[Comparison]:
+    """Ask every question with and without RAG. `ask(question, use_rag)` answers one."""
+    results = []
+    for i, case in enumerate(cases, start=1):
+        result = Comparison(case, grade(case, ask(case.question, True)), grade(case, ask(case.question, False)))
+        progress(i, result)
+        results.append(result)
+    return results
+
+
+def share(flags: Sequence[bool]) -> float:
+    return sum(flags) / len(flags) if flags else 0.0
+
+
+def summary(results: Sequence[Comparison]) -> dict:
+    """The numbers of a run: share of correct answers per mode, retrieval, time per answer."""
+
+    def mean_seconds(graded: Sequence[Graded]) -> float:
+        return sum(g.answer.retrieval_seconds + g.answer.generation.seconds for g in graded) / max(len(graded), 1)
+
+    with_rag = [r.with_rag for r in results]
+    without_rag = [r.without_rag for r in results]
+    return {
+        "questions": len(results),
+        "correct_with_rag": share([g.correct for g in with_rag]),
+        "correct_without_rag": share([g.correct for g in without_rag]),
+        "docs_retrieved": share([g.retrieval_rank is not None for g in with_rag]),
+        "seconds_per_answer_with_rag": mean_seconds(with_rag),
+        "seconds_per_answer_without_rag": mean_seconds(without_rag),
+    }
+
+
+def to_record(results: Sequence[Comparison]) -> list[dict]:
+    """Everything about every answer, for results/*.json: to be read, and judged by hand."""
+
+    def graded(g: Graded) -> dict:
+        a = g.answer
+        return {
+            "correct": g.correct,
+            "found": list(g.found),
+            "retrieval_rank": g.retrieval_rank,
+            "sources": list(a.sources),
+            "seconds": round(a.retrieval_seconds + a.generation.seconds, 2),
+            "tokens": a.generation.tokens,
+            "text": a.text,
+        }
+
+    return [
+        {**r.case.model_dump(), "with_rag": graded(r.with_rag), "without_rag": graded(r.without_rag)} for r in results
+    ]
+
+
+def table(results: Sequence[Comparison]) -> str:
+    """A Markdown table: one row per question; the docs column is the retrieval rank."""
+    mark = {True: "yes", False: "no"}
+    lines = [
+        "| # | package | asks about (since) | without RAG | with RAG | docs retrieved |",
+        "|---|---|---|---|---|---|",
+    ]
+    for i, r in enumerate(results, start=1):
+        rank = r.with_rag.retrieval_rank
+        lines.append(
+            f"| {i} | {r.case.package} | `{'`, `'.join(r.case.mentions)}` ({r.case.since}) | "
+            f"{mark[r.without_rag.correct]} | {mark[r.with_rag.correct]} | {f'#{rank}' if rank else 'missed'} |"
+        )
+    return "\n".join(lines)

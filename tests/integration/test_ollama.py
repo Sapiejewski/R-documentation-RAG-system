@@ -45,12 +45,13 @@ class OllamaEmbedderTest(OllamaTestCase):
 
 
 class OllamaLLMTest(OllamaTestCase):
-    def test_generate_disables_thinking_and_reports_speed(self):
+    def test_generate_is_deterministic_disables_thinking_and_reports_speed(self):
         answer = OllamaLLM(self.server.url, "qwen3:1.7b").generate("What does lm() do?")
         self.assertEqual(answer.text, "Fits a linear model.")
         self.assertEqual(answer.tokens_per_second, 10.0)
         request = self.server.generate_requests[-1]
         self.assertEqual((request["model"], request["stream"], request["think"]), ("qwen3:1.7b", False, False))
+        self.assertEqual(request["options"], {"temperature": 0, "seed": 0})  # repeatable comparisons
 
 
 if __name__ == "__main__":

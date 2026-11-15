@@ -60,7 +60,7 @@ Inside the Python package `rag`:
 | `retrieval/` | `VectorStore` protocol, in-memory store for tests, search |
 | `generation/` | answers with and without the retrieved documentation |
 | `services/` | clients of Ollama and Qdrant — the only network I/O — and their status |
-| `evaluation/` | retrieval metrics (hit@k, MRR) |
+| `evaluation/` | retrieval metrics (hit@k, MRR); answers with vs without RAG |
 | `schemas.py` | pydantic models of everything that crosses a boundary (requests, answers, registry) |
 
 ## Sync protocol
@@ -120,7 +120,9 @@ was reused.
 model gets them with their labels (`[package::topic] (package version)`) and the instruction to
 answer from them and cite them. `--no-rag` asks the same model the same question without the
 documentation. The two prompts differ only in the documentation, so comparing the answers measures
-exactly what the documentation adds. Verification of answers is the next milestone (M3).
+exactly what the documentation adds. `rag compare` (`make compare`) does this for a whole question set
+(`eval/answers/`): which answers contain the required code, whether the right help page was
+retrieved, and every answer saved in `results/`. Verification of answers is the next milestone (M3).
 
 ## Runtime view
 
@@ -151,7 +153,7 @@ time of reading; if the package cannot be loaded, only that page is skipped, wit
 Today:
 - The `rag` service runs in Docker (`make up`); the R client runs on the host (`make sync`) or in
   Docker mode (`make sync-docker`).
-- Development tools — the `rag` CLI (`search`, `ask`, `evaluate`) and the tests — still run on the
+- Development tools — the `rag` CLI (`search`, `ask`, `evaluate`, `compare`) and the tests — still run on the
   host through `uv`.
 
 Target:

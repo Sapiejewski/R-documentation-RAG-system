@@ -72,6 +72,7 @@ make search q="pad a string with zeros"                      # the closest help-
 uv run rag ask "What does dplyr's reframe() do?"             # answer from the documentation, with sources
 uv run rag ask "What does dplyr's reframe() do?" --no-rag    # the same model without the documentation
 make evaluate PKG=stringr                                    # retrieval quality: hit@k, MRR
+make compare                                                 # answers with vs without RAG on 15 questions
 make forget LIB="/path/to/library"                           # drop a library from the index
 make logs                                                    # the API log; endpoints at http://localhost:8000/docs
 ```
@@ -107,6 +108,7 @@ sides against shared example requests) and `e2e/`.
 src/client/     R client: init, doctor, sync (runs in your R, or in Docker mode in a container)
 src/rag/        Python service: HTTP API, ingestion (chunking, indexing), retrieval, generation, evaluation
 tests/          tests by level, Python and R
-eval/           question sets for the evaluation
+eval/           question sets for the evaluation (retrieval/, answers/)
+results/        saved runs of make compare
 init.sh, init.ps1   first setup: find R, then hand over to src/client
 ```

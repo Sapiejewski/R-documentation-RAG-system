@@ -178,3 +178,16 @@ class Health(Schema):
     collection: str
     index_format: str
     services: list[ServiceStatus]
+
+
+class AnswerCase(Schema):
+    """One question of an answer evaluation (eval/answers/*.json). `docs`: aliases of the help
+    pages that answer it (did retrieval find them?); `mentions`: code an answer must contain to
+    count as correct, e.g. "pick(" or ".by" (a proxy, checked automatically; the answers are kept
+    for reading). `since`: the package version that introduced what is asked about."""
+
+    package: NonEmpty
+    since: NonEmpty
+    question: NonEmpty
+    docs: list[NonEmpty] = Field(min_length=1)
+    mentions: list[NonEmpty] = Field(min_length=1)

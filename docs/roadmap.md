@@ -82,7 +82,9 @@ answers?), then agree with the supervisor on the direction (methodology of M4, s
       vs the model alone — a slice of M3 without verification. First example: `reframe()` (dplyr 1.1) —
       without RAG the model invents what it does and an argument; with RAG it answers from the
       documentation and cites it
-- [ ] About 10 questions where the package version matters (new or changed functions); a with/without-RAG table
+- [x] 15 questions where the package version matters (`eval/answers/versions.json`) and `make compare`:
+      a with/without-RAG table, every answer saved in `results/` ([ADR 27](decisions.md#adr-27))
+- [ ] The first run of `make compare`: the numbers, and a read through the answers
 - [ ] `docs/demo.md`: the demo script, preparation (warming up the models), questions for the supervisor
 
 **Gain:** the first measurable with/without-RAG difference on examples that show what sets the

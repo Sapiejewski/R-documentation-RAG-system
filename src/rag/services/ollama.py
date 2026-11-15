@@ -78,7 +78,15 @@ class OllamaLLM:
     def generate(self, prompt: str) -> Generation:
         # "think": False stops reasoning models such as Qwen3 from writing a hidden
         # chain of thought first, which is many times slower than the answer itself.
-        body = {"model": self.model, "prompt": prompt, "stream": False, "think": False}
+        # temperature 0 and a fixed seed: the same prompt gives the same answer, so a comparison
+        # (rag compare) can be repeated and two answers differ only because their prompts do.
+        body = {
+            "model": self.model,
+            "prompt": prompt,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0, "seed": 0},
+        }
         data = request_json("POST", f"{self.base_url}/api/generate", body, timeout=self.timeout)
         if "response" not in data:
             raise ServiceError(f"Ollama returned no text for model '{self.model}'")

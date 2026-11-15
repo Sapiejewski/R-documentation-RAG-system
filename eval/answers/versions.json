@@ -1,0 +1,17 @@
+[
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, how do I summarise per group in a single summarise() call, without group_by() before it and ungroup() after it?", "docs": ["dplyr_by", "summarise"], "mentions": [".by"]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, which function is like summarise() but may return any number of rows per group and always returns an ungrouped data frame?", "docs": ["reframe"], "mentions": ["reframe("]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, how do I join two data frames where a date in one must fall between a start date and an end date in the other?", "docs": ["join_by"], "mentions": ["join_by(", "between("]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, how do I select a few columns inside mutate() and pass them to a function as one data frame, without applying a function to each column?", "docs": ["pick"], "mentions": ["pick("]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, how do I number runs of consecutive identical values, so that the id increases every time the value changes?", "docs": ["consecutive_id"], "mentions": ["consecutive_id("]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In dplyr, how do I recode the values of a vector by matching them against old values, like a vectorised switch()?", "docs": ["case_match"], "mentions": ["case_match("]},
+  {"package": "dplyr", "since": "1.1.0", "question": "In a dplyr left_join(), how do I make it an error if a row of x matches more than one row of y?", "docs": ["left_join"], "mentions": ["relationship"]},
+  {"package": "stringr", "since": "1.5.0", "question": "In stringr, how do I split each string at a delimiter and get only the second piece, in one call?", "docs": ["str_split_i"], "mentions": ["str_split_i("]},
+  {"package": "stringr", "since": "1.5.0", "question": "In stringr, how do I test whether strings match an SQL LIKE pattern such as 'a%'?", "docs": ["str_like"], "mentions": ["str_like("]},
+  {"package": "stringr", "since": "1.5.0", "question": "In stringr, how do I test whether two strings are equal, ignoring case?", "docs": ["str_equal"], "mentions": ["str_equal(", "ignore_case"]},
+  {"package": "data.table", "since": "1.12.8", "question": "In data.table, what is the vectorised alternative to nested fifelse() calls, i.e. if / else if / else?", "docs": ["fcase"], "mentions": ["fcase("]},
+  {"package": "data.table", "since": "1.15.0", "question": "In data.table, is there a 'not in' operator, the opposite of %in%?", "docs": ["%notin%"], "mentions": ["%notin%"]},
+  {"package": "data.table", "since": "1.15.0", "question": "In data.table, how do I add or update columns by reference with a function-call syntax instead of the := operator?", "docs": ["let"], "mentions": ["let("]},
+  {"package": "httr2", "since": "1.0.0", "question": "In httr2, how do I perform a list of requests in parallel?", "docs": ["req_perform_parallel"], "mentions": ["req_perform_parallel("]},
+  {"package": "httr2", "since": "0.1.0", "question": "In httr2, how do I make a request retry automatically on transient errors, up to 3 attempts?", "docs": ["req_retry"], "mentions": ["req_retry(", "max_tries"]}
+]

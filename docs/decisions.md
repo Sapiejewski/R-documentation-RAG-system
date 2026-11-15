@@ -32,6 +32,7 @@ the order they were made; a decision is never deleted — when a later one repla
 | 24 | [Disappearing libraries: the client decides, only about its own](#adr-24) | Accepted |
 | 25 | [`rag ask`: with and without RAG differ only in the prompt](#adr-25) | Accepted |
 | 26 | [The version of the R reading code is part of the installation](#adr-26) | Accepted |
+| 27 | [First answer comparison: version-dependent questions, graded by required code](#adr-27) | Accepted |
 
 ---
 
@@ -418,3 +419,28 @@ code changes the text without changing the installation.
 instead of the 5 min 29 s of the first sync — not one vector had to be computed again.
 **Alternatives.** The extractor version in the server's `index_format` — it is a version of the
 client's code, which the server does not know.
+
+<a id="adr-27"></a>
+## 27. First answer comparison: version-dependent questions, graded by required code
+
+*2026-11 · Accepted*
+
+**Context.** The checkpoint needs a first number for the research question (does RAG improve the
+answers?) before the full evaluation of M4, which needs executable tasks and expected results.
+**Decision.**
+- A question set (`eval/answers/versions.json`) of things added in recent versions of the indexed
+  packages (dplyr 1.1, stringr 1.5, data.table 1.15, httr2 1.0): where knowing the *installed*
+  version matters, and where a small model is least likely to know the answer.
+- `rag compare` asks each question with and without RAG (the same prompt otherwise, [25](#adr-25)).
+  An answer counts as correct if it contains every required piece of code (`mentions`, e.g.
+  `pick(` or `.by`), matched as a whole name. For each answer with RAG it also records whether a help
+  page that answers the question was retrieved, so a wrong answer is attributed either to retrieval
+  or to the model.
+- Generation is deterministic (temperature 0, fixed seed), so a run can be repeated and the two
+  answers to a question differ only because of the documentation.
+- Every answer is saved in full in `results/` (in git), to be read and judged by hand.
+**Consequences.** A cheap, automatic, repeatable proxy. It can be fooled both ways: an answer that
+names the function but uses it wrongly counts as correct; one that solves the task another way
+counts as wrong. Hence the saved answers, and executable tasks in M4.
+**Alternatives.** An LLM as the judge — another model's errors on top, and no local model strong
+enough; grading by hand only — not repeatable as the set grows.

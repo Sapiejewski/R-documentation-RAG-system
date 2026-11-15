@@ -1,12 +1,15 @@
 """Command line interface:  python -m rag <command> ..."""
 
 import argparse
+import json
 import logging
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from rag.config import Settings
+from rag.evaluation import answers
 from rag.evaluation.retrieval import evaluate, load_cases
 from rag.generation.answer import answer
 from rag.ingestion.indexing import Indexer
@@ -14,6 +17,8 @@ from rag.retrieval.search import format_hit, search
 from rag.services.http import ServiceError
 from rag.services.ollama import OllamaEmbedder, OllamaLLM
 from rag.services.qdrant import QdrantPackageRegistry, QdrantStore
+
+log = logging.getLogger(__name__)
 
 
 def _embedder(settings: Settings) -> OllamaEmbedder:
@@ -96,6 +101,49 @@ def cmd_evaluate(args, settings: Settings) -> int:
     if report.hit_at(5) < args.min_hit5:
         print(f"hit@5 is below the required {args.min_hit5:.0%}.")
         return 1
+    return 0
+
+
+def cmd_compare(args, settings: Settings) -> int:
+    """Ask every question of a set with and without RAG; print a table, save every answer."""
+    cases = answers.load_answer_cases(Path(args.cases))
+    llm, embedder, store = OllamaLLM(settings.ollama_url, settings.llm_model), _embedder(settings), _store(settings)
+
+    def ask(question: str, use_rag: bool):
+        return answer(question, llm=llm, embedder=embedder, store=store, use_rag=use_rag, k=args.k)
+
+    def progress(i: int, result: answers.Comparison) -> None:
+        log.info(
+            "compare %d/%d (%s): without RAG %s, with RAG %s",
+            i, len(cases), result.case.package,
+            "correct" if result.without_rag.correct else "wrong", "correct" if result.with_rag.correct else "wrong",
+        )  # fmt: skip
+
+    started = time.perf_counter()
+    results = answers.compare(cases, ask, progress)
+    summary = answers.summary(results)
+    run = {
+        "question_set": args.cases,
+        "model": settings.llm_model,
+        "embedding_model": settings.embedding_model,
+        "k": args.k,
+        "seconds": round(time.perf_counter() - started, 1),
+        "summary": summary,
+        "answers": answers.to_record(results),
+    }
+    out = Path(args.out) / f"compare-{Path(args.cases).stem}-{datetime.now(UTC):%Y%m%d-%H%M%SZ}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    print(answers.table(results))
+    print()
+    print(
+        f"{summary['questions']} questions, {settings.llm_model}, k={args.k} | correct without RAG "
+        f"{summary['correct_without_rag']:.0%}, with RAG {summary['correct_with_rag']:.0%} | documentation "
+        f"retrieved {summary['docs_retrieved']:.0%} | seconds per answer: "
+        f"{summary['seconds_per_answer_without_rag']:.1f} without, {summary['seconds_per_answer_with_rag']:.1f} with"
+    )
+    print(f"Every answer: {out}")
     return 0
 
 
@@ -183,6 +231,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-k", type=int, default=10)
     p.add_argument("--min-hit5", type=float, default=0.0, help="exit 1 if hit@5 is below this (0-1)")
     p.set_defaults(run=cmd_evaluate)
+
+    p = commands.add_parser("compare", help="answers with vs without RAG on a question set")
+    p.add_argument("--cases", default="eval/answers/versions.json", help="JSON question set")
+    p.add_argument("-k", type=int, default=5, help="chunks of documentation given to the model")
+    p.add_argument("--out", default="results", help="folder for the JSON with every answer")
+    p.set_defaults(run=cmd_compare)
 
     p = commands.add_parser("inspect", help="show the stored chunks of one help topic")
     p.add_argument("package")

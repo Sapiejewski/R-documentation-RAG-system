@@ -53,6 +53,7 @@ class Answer:
     text: str
     used_rag: bool
     sources: tuple[str, ...]  # "package::topic" given to the model, best match first
+    hits: tuple[Hit, ...]  # the chunks given to the model; () without RAG
     retrieval_seconds: float
     generation: Generation
 
@@ -93,4 +94,4 @@ def answer(
         "with RAG" if use_rag else "without RAG", len(hits or []), retrieval_seconds,
         generation.tokens, generation.seconds,
     )  # fmt: skip
-    return Answer(question, generation.text, use_rag, sources, retrieval_seconds, generation)
+    return Answer(question, generation.text, use_rag, sources, tuple(hits or ()), retrieval_seconds, generation)

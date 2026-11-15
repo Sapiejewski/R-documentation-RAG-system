@@ -6,7 +6,7 @@
 
 PKG ?= stringr
 
-.PHONY: help init doctor up up-gpu down logs check sync forget sync-docker install search evaluate test test-unit test-r test-e2e lint format
+.PHONY: help init doctor up up-gpu down logs check sync forget sync-docker install search evaluate compare test test-unit test-r test-e2e lint format
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ search: ## make search q="pad a string with zeros"
 
 evaluate: ## retrieval quality on eval/retrieval/PKG.json
 	uv run rag evaluate $(PKG)
+
+compare: ## answers with vs without RAG on eval/answers/versions.json; every answer saved in results/
+	uv run rag compare
 
 # --- development -----------------------------------------------------------------
 # Test levels (tests/__init__.py): unit -> integration -> contract -> e2e.
