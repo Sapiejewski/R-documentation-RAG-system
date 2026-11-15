@@ -84,8 +84,29 @@ answers?), then agree with the supervisor on the direction (methodology of M4, s
       documentation and cites it
 - [x] 15 questions where the package version matters (`eval/answers/versions.json`) and `make compare`:
       a with/without-RAG table, every answer saved in `results/` ([ADR 27](decisions.md#adr-27))
-- [ ] The first run of `make compare`: the numbers, and a read through the answers
+- [x] The first run of `make compare`: the numbers, and a read through the answers (below)
 - [ ] `docs/demo.md`: the demo script, preparation (warming up the models), questions for the supervisor
+
+First run (qwen3:1.7b on CPU, k = 5, deterministic; `results/compare-versions-20261115-130658Z.json`):
+
+| | Without RAG | With RAG |
+|---|---|---|
+| answers with the required code | 0 / 15 (0%) | 11 / 15 (73%) |
+| seconds per answer | 9.1 | 11.2 |
+
+Reading the answers:
+- Without RAG the model never named the function that was asked about, and it often answered with
+  confident inventions: `summarize()` as a different function from `summarise()`, a non-existent
+  `invoke()` in dplyr, `case_when()` for a data.table question.
+- Of the 4 wrong answers with RAG, 2 are retrieval misses: `pick()` was 6th (just outside k = 5);
+  `fcase()` was 19th, because the question mentions `fifelse()` and pulls in that page and dplyr's
+  `if_else()`. In 2 the right page was given to the model: once it still answered wrongly (`.by`,
+  it suggested `reframe()` instead), and once the question proved ambiguous (`let()`: the model's
+  functional form `` `:=`(...) `` is also an answer to it).
+- In 1 the answer was correct although the expected page was not retrieved: `reframe()` is also
+  described on the `summarise()` page, which was.
+- Caveats: 15 questions, one small model, an automatic proxy for correctness, and questions chosen
+  where the installed version matters — the case this project is built for.
 
 **Gain:** the first measurable with/without-RAG difference on examples that show what sets the
 project apart (installed versions); the supervisor's decisions on methodology before M4.
