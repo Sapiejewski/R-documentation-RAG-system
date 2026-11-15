@@ -1,56 +1,57 @@
-# Cel projektu
+# Goals and research questions
 
-**Lokalny asystent dla programistów R oparty na RAG nad dokumentacją R i zainstalowanych pakietów,
-zintegrowany z RStudio, wraz z oceną, na ile poprawia on jakość odpowiedzi modeli językowych na
-pytania o R.**
+**A local assistant for R programmers, built on retrieval-augmented generation (RAG) over the
+documentation of R and of the packages installed on the user's computer, integrated with RStudio —
+and an evaluation of how much it improves the answers of language models to questions about R.**
 
-Wszystko działa lokalnie (Ollama + Qdrant w Dockerze): bez kosztów API, bez wysyłania kodu
-użytkownika na zewnątrz, z powtarzalnymi wynikami. Lokalność to założenie projektu, nie opcja —
-porównujemy lokalne modele różnej wielkości, nie modele chmurowe.
+Everything runs locally (Ollama and Qdrant in Docker): no API costs, no user code sent anywhere,
+reproducible results. Locality is a premise of the project, not an option: we compare local models
+of different sizes, not cloud models.
 
-**Wyróżnik:** asystent zna dokumentację w **wersjach zainstalowanych u użytkownika** i aktualizuje
-się sam — instalacja pakietu na hoście wyzwala reingest, a pakiet jest od razu dostępny w RAG.
-Ogólne LLM-y mylą wersje (argumenty dodane/usunięte między wydaniami); ten system nie powinien.
+**What sets it apart:** the assistant knows the documentation of the **versions installed by the
+user** and keeps itself up to date — installing a package triggers a re-index, and the package is
+available to the assistant right away. General-purpose LLMs confuse versions (arguments added or
+removed between releases); this system should not.
 
-## Pytania badawcze
+## Research questions
 
-1. **Wyszukiwanie** — jak skutecznie system odnajduje właściwe strony dokumentacji?
-   Metryki: hit@k, MRR na ręcznie przygotowanym zbiorze pytań.
-2. **Odpowiedzi** — czy RAG poprawia poprawność odpowiedzi i zmniejsza halucynacje
-   (nieistniejące funkcje, argumenty) w porównaniu z samym LLM? Jak zależy to od rozmiaru
-   modelu (np. qwen3 1.7b / 4b / 8b)?
-   Przewaga dziedziny: kod R da się **wykonać**, więc odpowiedzi można oceniać automatycznie
-   (czy kod działa, czy wynik jest poprawny, czy użyte funkcje istnieją).
-3. **Użyteczność** — czy integracja z RStudio realnie ułatwia pracę z R?
-   Małe badanie z użytkownikami: zadania, czas, skuteczność, opinie.
+1. **Retrieval** — how well does the system find the right documentation pages?
+   Metrics: hit@k and MRR on a hand-made set of questions.
+2. **Answers** — does RAG make answers more correct and reduce hallucinations (functions or
+   arguments that do not exist) compared with the model alone? How does that depend on model size
+   (e.g. qwen3 1.7b / 4b / 8b)?
+   An advantage of the domain: R code can be **executed**, so answers can be judged automatically —
+   does the code run, is the result right, do the functions it uses exist.
+3. **Usability** — does the RStudio integration actually make working with R easier?
+   A small user study: tasks, time, success rate, opinions.
 
-## Miary zysku
+## Measures of gain
 
-Praca ma pokazywać **widoczny, mierzalny zysk**. Każdy etap roadmapy kończy się jedną z tych liczb:
+The thesis has to show a **visible, measurable gain**. Every roadmap milestone ends with one of these numbers:
 
-| Zysk | Miara | Porównanie |
+| Gain | Measure | Comparison |
 |---|---|---|
-| Lepsze wyszukiwanie | hit@k, MRR | warianty retrievalu (chunking, embeddingi, BM25, reranker) |
-| Aktualność indeksu | czas od instalacji pakietu do dostępności w RAG; czas synchronizacji | pełny reingest vs przyrostowy |
-| Poprawniejsze odpowiedzi | % odpowiedzi, których kod działa i daje dobry wynik | bez RAG vs z RAG |
-| Mniej halucynacji | % odpowiedzi z nieistniejącą funkcją/argumentem | bez RAG vs z RAG |
-| Tańszy sprzęt | jakość małego modelu z RAG vs dużego bez RAG | qwen3 1.7b / 4b / 8b |
-| Szybkość i zasoby | czas odpowiedzi, tokeny/s, pamięć (RAM/VRAM) | CPU vs GPU, rozmiary modeli |
-| Ułatwienie pracy | czas i skuteczność rozwiązania zadania | z asystentem vs bez |
+| Better retrieval | hit@k, MRR | retrieval variants (chunking, embeddings, BM25, reranker) |
+| Index freshness | time from installing a package to it being searchable; sync time | full re-index vs incremental |
+| More correct answers | % of answers whose code runs and gives the right result | without RAG vs with RAG |
+| Fewer hallucinations | % of answers with a non-existent function or argument | without RAG vs with RAG |
+| Cheaper hardware | quality of a small model with RAG vs a large one without | qwen3 1.7b / 4b / 8b |
+| Speed and resources | response time, tokens/s, memory (RAM/VRAM) | CPU vs GPU, model sizes |
+| Easier work | time to solve a task, success rate | with the assistant vs without |
 
-Najmocniejszy możliwy wynik: *mały, lokalny model z RAG odpowiada na pytania o R co najmniej tak
-dobrze jak kilkukrotnie większy model bez RAG* — czyli ten sam efekt na zwykłym laptopie.
+The strongest possible result: *a small local model with RAG answers questions about R at least
+as well as a model several times its size without RAG* — the same effect on an ordinary laptop.
 
-## Zakres
+## Scope
 
-- W zakresie: dokumentacja base R, pakietów recommended, wybranych popularnych pakietów
-  (tidyverse, data.table, …) oraz pakietów zainstalowanych u użytkownika.
-- Poza zakresem (na razie): vignette, StackOverflow, książki; trenowanie/fine-tuning modeli.
+- In scope: the documentation of base R, the recommended packages, selected popular packages
+  (tidyverse, data.table, …) and the packages installed by the user.
+- Out of scope (for now): vignettes, Stack Overflow, books; training or fine-tuning models.
 
-## Rezultaty
+## Deliverables
 
-- Działający system (CLI + HTTP API + addin RStudio); na hoście potrzebny tylko R, reszta w Dockerze.
-- Pełne logging i observability: logi każdego kroku, ślady pojedynczych pytań i historia eksperymentów
-  (MLflow) — widać, co system robi, ile to trwa i dlaczego dał taką odpowiedź.
-- Zbiory ewaluacyjne (retrieval i odpowiedzi) z wynikami eksperymentów w `results/`.
-- Tekst pracy (osobno, później).
+- A working system (CLI, HTTP API, RStudio addin); the user's computer needs only R and Docker.
+- Full logging and observability: logs of every step, traces of individual questions and a history
+  of experiments (MLflow) — what the system does, how long it takes and why it answered as it did.
+- Evaluation sets (retrieval and answers) with the experiment results in `results/`.
+- The thesis text (separately, later).

@@ -89,3 +89,25 @@ test_that("hints name the command for this system", {
   expect_equal(command_for("init"), if (windows) ".\\init.ps1" else "make init")
   expect_equal(forget_command("/a b"), if (windows) 'Rscript src/client/main.R forget "/a b"' else 'make forget LIB="/a b"')
 })
+
+test_that("client packages missing: installed with consent, unless system libraries for compiling it are missing", {
+  can_install <- check_httr2(absent = c("httr2", "jsonlite"), missing = character(0))
+  expect_false(can_install$ok)
+  expect_false(is.null(can_install$fix))
+
+  cannot_compile <- check_httr2(absent = "httr2", missing = "libcurl")
+  expect_false(cannot_compile$ok)
+  expect_null(cannot_compile$fix) # installing system libraries needs sudo: only a hint
+  expect_match(cannot_compile$detail, "libcurl")
+  expect_match(cannot_compile$hint, "libcurl4-openssl-dev")
+
+  # httr2 is there, only jsonlite is missing: nothing to compile, so it can be installed
+  only_jsonlite <- check_httr2(absent = "jsonlite", missing = "libcurl")
+  expect_match(only_jsonlite$detail, "jsonlite")
+  expect_false(is.null(only_jsonlite$fix))
+})
+
+test_that("the system libraries for compiling httr2 are found where they are installed", {
+  skip_if(Sys.info()[["sysname"]] != "Linux" || Sys.which("pkg-config") == "", "only on Linux with pkg-config")
+  expect_type(missing_system_libraries(), "character")
+})

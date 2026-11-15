@@ -1,297 +1,420 @@
-# Dziennik decyzji
+# Decision log
 
-Krótko: co, dlaczego, jakie alternatywy. Najnowsze na górze. Przyda się przy pisaniu
-rozdziału o implementacji.
+Architecture Decision Records: what was decided, why, and what else was considered. Numbered in
+the order they were made; a decision is never deleted — when a later one replaces it, it is marked
+*superseded* and points to its successor. The current design as a whole: [architecture.md](architecture.md).
 
-## 2026-11 — Wersja ekstraktora R w opisie instalacji
+| # | Decision | Status |
+|---|---|---|
+| 1 | [Local models through Ollama: qwen3:1.7b and nomic-embed-text](#adr-1) | Accepted |
+| 2 | [Qdrant over its REST API](#adr-2) | Accepted; re-indexing superseded by 18 |
+| 3 | [Chunking help pages](#adr-3) | Accepted |
+| 4 | [Retrieval evaluation: hit@k and MRR](#adr-4) | Accepted |
+| 5 | [Dependencies only when they add something real](#adr-5) | Superseded by 19 |
+| 6 | [CPU or GPU as two commands](#adr-6) | Accepted |
+| 7 | [All code in `src/`, by role](#adr-7) | Accepted |
+| 8 | [No comparison with cloud models](#adr-8) | Accepted |
+| 9 | [Observability: logging and MLflow](#adr-9) | Accepted |
+| 10 | [Principles of answer verification](#adr-10) | Accepted |
+| 11 | [Tests against a real Qdrant (testcontainers)](#adr-11) | Accepted |
+| 12 | [Python only in Docker; only R on the user's computer](#adr-12) | Accepted |
+| 13 | [Change detection hashes the input, not the vector](#adr-13) | Accepted |
+| 14 | [Library sync from the host, triggered by changes](#adr-14) | Accepted; transitional bind mount superseded by 23 |
+| 15 | [Thin R client, thick Python service](#adr-15) | Accepted |
+| 16 | [Sync over HTTP from the start, no intermediate files](#adr-16) | Accepted |
+| 17 | [Pydantic for data at the boundaries](#adr-17) | Accepted |
+| 18 | [Incremental indexing: generations, activated at commit](#adr-18) | Accepted |
+| 19 | [Dependencies: an industry standard or a real gain](#adr-19) | Accepted |
+| 20 | [The HTTP API of the sync](#adr-20) | Accepted |
+| 21 | [The R client over HTTP](#adr-21) | Accepted |
+| 22 | [Tests by level: unit, integration, contract, e2e](#adr-22) | Accepted |
+| 23 | [R client on the host; `init` / `doctor`; two modes](#adr-23) | Accepted |
+| 24 | [Disappearing libraries: the client decides, only about its own](#adr-24) | Accepted |
+| 25 | [`rag ask`: with and without RAG differ only in the prompt](#adr-25) | Accepted |
+| 26 | [The version of the R reading code is part of the installation](#adr-26) | Accepted |
 
-- Zmiana kodu R, który czyta pakiety (np. poprawka renderowania `\Sexpr`), zmienia tekst bez zmiany
-  instalacji — rejestr uznałby pakiet za aktualny i poprawka nigdy by nie dotarła do indeksu.
-- `EXTRACTOR_VERSION` w `src/client/extract.R` jest polem `Installation` (każde żądanie i tak niesie
-  `installation`, więc serwer zostaje bezstanowy, a porównanie „czy aktualne” działa bez zmian).
-  Wchodzi do klucza generacji: ponowne wysłanie tworzy nową generację, stara jest widoczna do `commit`.
-- Wpisy rejestru sprzed tej zmiany czytane jako wersja 0, więc są wysyłane ponownie.
-- Pomiar: ponowne wysłanie 11 pakietów (1183 chunki) o niezmienionym tekście trwało 14,3 s zamiast
-  5 min 29 s pierwszego syncu — hash treści chunka pozwolił nie liczyć ani jednego wektora od nowa.
-- Odrzucone: wersja ekstraktora tylko w `index_format` serwera — to wersja kodu klienta, serwer jej nie zna.
+---
 
-## 2026-11 — `rag ask`: z RAG i bez RAG różnią się tylko promptem
+<a id="adr-1"></a>
+## 1. Local models through Ollama: qwen3:1.7b and nomic-embed-text
 
-- Odpowiedź z RAG: pytanie + k najbliższych fragmentów dokumentacji **zainstalowanych wersji**
-  (z etykietą `[pakiet::temat] (pakiet wersja)`); model ma z nich korzystać i je cytować.
-  Bez RAG: samo pytanie. Ten sam model, ta sama temperatura, to samo pytanie — porównanie mierzy
-  dokładnie to, co dokłada dokumentacja (pytanie badawcze pracy).
-- Pusty wynik wyszukiwania to jawne „nie znaleziono dokumentacji”, a nie pusty kontekst — model
-  ma powiedzieć, że nie wie, zamiast zgadywać.
-- Bez pętli weryfikacji (M3): na demo wystarczy porównanie; weryfikacja to kolejny krok.
-- Przy okazji pierwszego prawdziwego syncu: strony pomocy wykonujące kod przy renderowaniu
-  (`\Sexpr`, np. `generics`) ładują własny pakiet, więc czytana biblioteka jest na czas odczytu
-  dokładana do `.libPaths()` — bez tego `generics` miał 0 stron.
+*2026-10 · Accepted*
 
-## 2026-11 — Znikające biblioteki: decyduje klient, tylko o swoich
+**Context.** Everything must run locally, on ordinary hardware (a 6 GB GPU or a CPU).
+**Decision.** Ollama serves both models. LLM `qwen3:1.7b` (~1.4 GB): fits next to the embedding
+model on a 6 GB GPU and runs on CPU; larger sizes (4b, 8b) are for the comparison in M4. Thinking
+is off (`think: false`): Qwen3's hidden reasoning is many times slower than the answer. Embeddings
+`nomic-embed-text` (768 dimensions) with the `search_document:` / `search_query:` prefixes it was
+trained with.
+**Consequences.** Measured: ~30 tokens/s on CPU, ~97 tokens/s on a GTX 1660 Ti.
 
-- Serwis pamięta znane biblioteki (kolekcja `<name>_libraries`: ścieżka + pochodzenie), klient
-  przed syncem sprawdza, czy ich foldery istnieją (`dir.exists`) — tylko on widzi swój dysk.
-- **Pochodzenie** (`host:<komputer>` / `docker`): klient ocenia tylko biblioteki, które sam
-  zaindeksował. Bez tego sync z hosta skasowałby bibliotekę Dockera (korpus ewaluacji), bo
-  `/libraries/docker` na hoście nie istnieje.
-- Usuwany jest tylko **zniknięty folder**. Biblioteka niewybrana, ale istniejąca zostaje (komunikat
-  z poleceniem `forget`): przy kilku projektach na jednym komputerze każdy widzi inne biblioteki,
-  więc „nie wybrana tutaj” nie znaczy „niepotrzebna”.
-- Odrzucone: klient podaje pełną listę bibliotek, serwis usuwa resztę (wariant A) — projekty
-  kasowałyby sobie nawzajem biblioteki.
+<a id="adr-2"></a>
+## 2. Qdrant over its REST API
 
-## 2026-11 — Klient R na hoście, `init` / `doctor`, dwa tryby
+*2026-10 · Accepted; the re-indexing approach is superseded by [18](#adr-18)*
 
-Problem: biblioteki R hosta były podłączane do kontenera bind mountem. Folder musiał istnieć
-(biblioteka osobista powstaje dopiero przy pierwszym `install.packages()`), a zestaw folderów był
-sztywny — nie da się wskazać dowolnego folderu (addin, `renv`) bez zmiany `docker-compose.yml`.
+**Decision.** Qdrant in Docker, cosine distance, talked to over REST with a small client of our own
+(see [5](#adr-5), [19](#adr-19)). Point ids are UUID5 of stable keys, so re-sending the same data
+overwrites instead of duplicating.
+**Originally,** re-indexing a package computed the embeddings first and only then replaced the old
+points, so a failed embedding left the index intact. Generations ([18](#adr-18)) do this better.
 
-- **Klient R działa na hoście** (część M2 przesunięta do M1): R użytkownika widzi każdy folder,
-  `.libPaths()` podaje tylko istniejące biblioteki. Kontenery nie montują folderów hosta.
-- **Biblioteka = jej ścieżka** (bezwzględna, z `/`). Wybór: `init` pyta, zapis `RDOCS_LIBRARIES`
-  (separator jak w `R_LIBS`: `:` / `;` na Windowsie); bez wyboru — `.libPaths()`. Jedno miejsce
-  wyboru (`selected_libraries()`) podmieni później addin.
-- **`init` i `doctor` to te same kontrole** (`CHECKS` w `src/client/setup.R`): każda zwraca wynik,
-  podpowiedź i opcjonalną naprawę. `doctor` raportuje, `init` proponuje naprawy. Nowe wymaganie =
-  nowa kontrola + wiersz w tabeli wymagań ([setup.md](setup.md)).
-- **Nic bez zgody:** instalacja R, httr2 i start usług tylko po „tak”; bez terminala zawsze „nie”.
-- **Bootstrap w dwóch małych skryptach** (`init.sh` dla Linuxa/macOS, `init.ps1` dla Windowsa),
-  bo nie ma języka obecnego wszędzie przed instalacją R; robią tylko „czy jest R?”. Reszta w R —
-  działa tak samo na każdym systemie i przejdzie wprost do pakietu R (M2) i addina (M6).
-  Odrzucone: Python (sprzeczny z „na hoście tylko R”), jeden skrypt sh (brak na Windowsie).
-- **`GET /health` raportuje zależności** (Qdrant, Ollama, modele), żeby każdy klient — `doctor`,
-  addin, `curl` — widział to samo. Zawsze 200, gdy API działa (healthcheck Dockera), `degraded` z przyczyną.
-- **Tryb docker** (`make sync-docker`): ten sam klient w kontenerze, tylko biblioteka Dockera
-  z datowanego snapshotu CRAN. Dla osób bez R i jako **stały korpus do ewaluacji** — wyniki
-  powtarzalne na każdej maszynie, niezależne od tego, co ktoś ma zainstalowane.
-- Folder `src/extraction` → `src/client`: to już cały klient R hosta, nie tylko ekstrakcja.
-- Konfiguracja na razie w `.env` projektu; w M2 przejdzie do `tools::R_user_dir("rdocs", "config")`.
+<a id="adr-3"></a>
+## 3. Chunking help pages
 
-## 2026-11 — Testy według poziomów: unit → integration → contract → e2e
+*2026-10 · Accepted*
 
-- Katalog na poziom (`tests/unit`, `integration`, `contract`, `e2e`), Python i R razem
-  (`tests/<poziom>/r/` dla testthat) — poziom testu widać po ścieżce, nie po języku.
-  Każdy katalog ma `__init__.py` z opisem: co pokrywa i czego potrzebuje.
-- Kontrakt R ↔ Python: wspólne przykłady żądań (`tests/contract/examples/*.json`). Python sprawdza,
-  że API je przyjmuje; R — że klient wysyła żądania o tym samym kształcie (te same pola na każdym
-  poziomie). Rozjazd po jednej stronie psuje test, a nie synchronizację u użytkownika.
-- e2e na prawdziwym stosie, ale na własnym kontenerze API i jednorazowej kolekcji: test nie rusza
-  indeksu użytkownika. Poza `make test` (wymaga `make up`, trwa ok. 30 s).
-- Testy R w osobnej usłudze `r-test` (ten sam obraz co `r-extract`), która montuje tylko kod
-  i testy: nie potrzebuje bibliotek z `.env` ani działających usług.
+**Decision.** The source is R's own text rendering of a help page (`tools::Rd2txt`), split into
+sections. Every chunk starts with a header `package::topic - title` (+ aliases), so it makes sense
+on its own. Sections are packed up to ~1500 characters; `Examples` get chunks of their own (code
+answers different questions than prose); author sections are dropped; pages marked `internal` are
+skipped at extraction.
+**Consequences.** Chunking is an experimental variable (M5), so it lives in Python ([15](#adr-15)),
+and its version is part of the index format ([13](#adr-13)).
 
-## 2026-11 — Klient R przez HTTP (`src/extraction/`)
+<a id="adr-4"></a>
+## 4. Retrieval evaluation: hit@k and MRR
 
-- Dwa pliki według roli: `extract.R` czyta zainstalowane pakiety (bez sieci), `api.R` prowadzi
-  rozmowę z API. Klient nie podejmuje decyzji: wysyła manifest i robi to, o co prosi plan.
-- `api_post()` to jedyne miejsce z httr2: JSON, do 3 prób przy 503 (bezpieczne, bo API jest
-  idempotentne), a przy błędzie treść odpowiedzi serwisu (np. które pole jest złe).
-- Błąd jednego pakietu: komunikat i przejście do następnego; bez `commit` stara wersja zostaje
-  aktywna, a następny sync poprosi o pakiet ponownie. `make sync` kończy się błędem, gdy coś zawiodło.
-- Testy `testthat` z `httr2::local_mocked_responses`: fałszywe API nagrywa żądania, testy sprawdzają
-  kolejność rozmowy, rozmiar paczek, pola zgodne ze schematem `HelpPage`. Bez Dockera z usługami
-  i bez Pythona. Zgodność z prawdziwym API: kontrakt i e2e (zob. wpis o poziomach testów).
-- Pliki `data/extracted/` znikają: nic nie jest zapisywane na dysk po drodze.
+*2026-10 · Accepted*
 
-## 2026-11 — HTTP API synchronizacji (`rag/api/`)
+**Decision.** Each question lists the aliases of the pages that answer it; a hit is a chunk of a
+topic with such an alias. Ranks are counted over chunks — what actually goes into the prompt — not
+over unique topics.
 
-- Endpointy odpowiadają krokom `Indexer`: `POST /sync`, `/packages/begin`, `/packages/pages`,
-  `/packages/commit`, plus `GET /health` (zwraca też `index_format` — klient widzi, że zmiana
-  modelu wymusi pełne przeindeksowanie). Ciało żądania to modele z `rag/schemas.py`; każdy
-  krok pakietu niesie całą `installation`, więc serwer nie trzyma stanu sesji między żądaniami.
-- Handlery to zwykłe `def`: indeksowanie blokuje na HTTP do Ollamy/Qdranta, FastAPI uruchamia je
-  w wątkach. Odpowiedź dopiero po zapisie = backpressure bez kolejki zadań.
-- Błędy: 422 z nazwą pola (walidacja pydantic, `extra="forbid"` łapie literówki klienta),
-  503 gdy Ollama/Qdrant nie działa (klient może ponowić — paczki są idempotentne),
-  limit 500 stron na żądanie.
-- Logowanie: middleware loguje każde żądanie (metoda, ścieżka, status, czas); `/health` tylko na
-  DEBUG, bo healthcheck odpytuje co 5 s. Szczegóły pracy (plan, commit, paczki) loguje `Indexer`.
-- Uruchamianie: `rag serve` (uvicorn), w Dockerze usługa `rag` z `Dockerfile` w katalogu głównym
-  (kontekst budowania musi obejmować `pyproject.toml` i `uv.lock`).
-- Zależności: **FastAPI** + **uvicorn** (standard; walidacja i `/docs` za darmo), w testach
-  `TestClient` z **httpx2** (zalecany przez Starlette następca `httpx`).
-- Odrzucone: serwer na `http.server` ze standardowej biblioteki — walidacja, kody błędów
-  i dokumentacja API do napisania ręcznie, czyli dokładnie to, co FastAPI robi dobrze.
+<a id="adr-5"></a>
+## 5. Dependencies only when they add something real
 
-## 2026-11 — Zależności: standard rynkowy albo realny zysk (zastępuje wpis z 2026-10)
+*2026-10 · Superseded by [19](#adr-19)*
 
-Zewnętrzną bibliotekę bierzemy, gdy jest **standardem rynkowym** albo **znacząco ułatwia zadanie
-lub poprawia wydajność** (pydantic, FastAPI, ORM, numpy, BM25…). Nie odtwarzamy ręcznie tego, co
-dojrzała biblioteka robi dobrze — kod ma być zrozumiały dla innych, a standard jest zrozumiały
-z definicji. Unikamy tylko cienkich nakładek bez wartości dodanej: klienci HTTP do Ollamy i Qdranta
-zostają na `urllib` (kilka endpointów JSON, łatwa podmiana w testach).
+HTTP to Ollama and Qdrant through `urllib`, without `httpx` / `requests` / `qdrant-client`: a few
+simple JSON endpoints, so a library would only be a wrapper. This part still holds; the general
+rule was broadened in [19](#adr-19).
 
-## 2026-11 — Indeksowanie przyrostowe: generacje, aktywacja przy `commit`
+<a id="adr-6"></a>
+## 6. CPU or GPU as two commands
 
-- Każda wersja pakietu to osobna *generacja* punktów (`generation` = hash z `built` + `index_format`;
-  id punktu z biblioteki, generacji i klucza chunka). Nowa generacja jest zapisywana jako `active: false`.
-- `commit`: najpierw aktywacja nowej generacji, potem usunięcie starej — wyszukiwanie widzi przez chwilę
-  obie, nigdy żadnej. Wyszukiwanie filtruje `active: true`, więc nie miesza dwóch wersji.
-- Przerwany transfer: stara generacja zostaje aktywna, rejestr wciąż ją wskazuje, więc następny `plan`
-  poprosi o pakiet ponownie; `begin` usuwa nieaktywne resztki. Ponowiona paczka niczego nie psuje
-  (te same id, wektory z hashy).
-- Odrzucone: aktualizacja „w miejscu” (te same id dla nowej wersji) — w trakcie transferu i po przerwaniu
-  indeks mieszałby strony dwóch wersji.
-- Indeksy pól w Qdrancie tylko dla filtrowanych pól (`library`, `package`, `generation`, `content_hash`,
-  `aliases`, `active`): każdy kosztuje ok. 0,5 s przy tworzeniu kolekcji. `wait=false` nie pomaga —
-  przenosi koszt na pierwszy zapis (zmierzone: 4 s).
+*2026-11 · Accepted*
 
-## 2026-11 — Pydantic dla danych na granicach (`rag/schemas.py`)
+**Context.** The Makefile used to detect a GPU by starting a trial container — it worked, but was
+hard to read.
+**Decision.** The choice is explicit: `make up` (CPU) and `make up-gpu`, which adds
+`docker-compose.gpu.yml` (an NVIDIA reservation for Ollama). The GPU file is separate because on a
+machine without NVIDIA the reservation makes `docker compose up` fail. A shell smoke test was
+replaced by `rag check` in Python.
 
-Modele, które przekraczają granicę systemu — manifest od klienta R (`Installation`), wpis rejestru
-(`IndexedPackage`), odpowiedzi sync (`SyncPlan`, `StoreReport`) — to modele pydantic w jednym pliku.
-FastAPI waliduje nimi żądania bez dodatkowego kodu: brakujące, puste lub nieznane pole (np. literówka
-w kliencie R) to od razu czytelny błąd 422, zanim ruszy nasza logika. Modele są niemutowalne
-(`frozen`) i porównywane po wartości — `plan` porównuje zgłoszoną instalację z zapisaną zwykłym `==`.
-Wewnętrzne typy, które nie wychodzą poza proces (`Chunk`, `Point`, `Hit`), zostają dataclassami.
+<a id="adr-7"></a>
+## 7. All code in `src/`, by role
 
-## 2026-11 — Synchronizacja od razu przez HTTP API, bez plików pośrednich (dawne M1 + M2)
+*2026-11 · Accepted*
 
-Pierwotnie M1 miał zapisywać całe biblioteki do `data/extracted/*.jsonl`, a API miało przyjść później.
-Odrzucone: pliki to praca do wyrzucenia, puchną przy dużych bibliotekach i wymagają sztuczek
-(`.partial`), żeby przerwana ekstrakcja nie wyglądała na kompletną. Zamiast tego od razu protokół docelowy:
+**Decision.** `src/client/` is the R client (first called `src/extraction/`, renamed in
+[23](#adr-23)); `src/rag/` is the Python package with subpackages by role: `ingestion/`,
+`retrieval/`, `generation/`, `services/` (the only network I/O), `evaluation/`, `api/`.
+Installed with uv (`uv_build`), run as `uv run rag`.
+**Consequences.** The `src/` layout makes tests run against the installed package, not by accident
+against files in the working directory. Keeping `services/` apart from the logic lets everything be
+tested without the real services and lets a service be replaced without touching the rest.
 
-1. Klient R → `POST /sync` z manifestem `(pakiet, version, built)` biblioteki (kilka KB).
-2. Serwis porównuje ze stanem w Qdrancie i odpowiada planem: które pakiety wysłać, które usunął,
-   jaki rozmiar paczki.
-3. Dla każdego pakietu z planu: `begin` → paczki stron pomocy → `commit`. Do `commit` aktualna jest
-   stara wersja; przerwany transfer = serwis poprosi o pakiet przy następnym syncu.
-4. Paczki są idempotentne (stabilne id chunków + `content_hash`), więc ponowienie jest bezpieczne.
+<a id="adr-8"></a>
+## 8. No comparison with cloud models
 
-Endpoint odpowiada dopiero po zapisaniu paczki — naturalny backpressure (gdy embedding nie nadąża,
-klient czeka) bez kolejki zadań i odpytywania o status. W M2 ten sam klient R trafia na hosta;
-zniknie tylko bind mount.
+*2026-11 · Accepted*
 
-## 2026-11 — Cienki klient R, gruby serwis Python
+Locality is a premise of the project. We compare local models of different sizes; a cloud model as
+a reference point only if the supervisor asks for it.
 
-Autor projektu nie zna dobrze R, a kod musi rozumieć i obronić. Dlatego R robi tylko to, czego nie
-zrobi nic innego: (1) wypisuje zainstalowane pakiety (`DESCRIPTION`), (2) zamienia skompilowaną bazę
-pomocy (`help/*.rdb`, wewnętrzny format R) na tekst; od M3 także tabela symboli. Wszystkie decyzje —
-co wysłać, rozmiar paczek, chunking, hashe, embeddingi, spójność, usuwanie, logowanie — w Pythonie.
-Klient R wykonuje polecenia serwisu. Budżet: ok. 100–150 linii, styl „jak Python” (funkcje, `for`,
-listy), testy `testthat` jako specyfikacja. Bez równoległości w R — najpierw pomiar wąskiego gardła.
+<a id="adr-9"></a>
+## 9. Observability: logging and MLflow
 
-Chunking zostaje w Pythonie także dlatego, że to zmienna eksperymentalna (M5): zmiana strategii nie może
-wymagać aktualizacji kodu u użytkownika ani ponownej ekstrakcji wszystkich pakietów.
+*2026-11 · Accepted*
 
-Zależności: **FastAPI** (async, walidacja danych wejściowych, dokumentacja API pod `/docs`),
-**httr2** w R (ponawianie żądań, gzip). Obie dają realną funkcjonalność, nie są cienkimi nakładkami.
+**Decision.** Logs with the standard `logging` module (`print` only for the CLI's own output).
+Traces of individual questions (MLflow Tracing) and experiments (MLflow Tracking) — one tool,
+local, in compose. MLflow lives in a single module (`rag/observability/`); everything works without
+it and the tests do not need it. Experiment results are also kept in `results/` (JSON, in git) —
+the source of truth for the thesis.
+**Alternatives.** Prometheus / Grafana / Langfuse — too much for one user on one machine.
 
-## 2026-11 — Synchronizacja bibliotek: docelowo z hosta, dynamicznie
+<a id="adr-10"></a>
+## 10. Principles of answer verification
 
-- **Cel:** użytkownik instaluje pakiet na hoście → reingest wyzwala się sam → pakiet jest w RAG.
-- **Docelowo (M2):** pakiet R na hoście wykrywa zmiany (start sesji, `addTaskCallback()` po każdej
-  komendzie, ręczne `sync()`), sam robi ekstrakcję zmienionych pakietów i wysyła je do API w Dockerze.
-  R nie ma haka „po instalacji”, ale callback sprawdza stan biblioteki, więc działa dla
-  `install.packages`, `pak` i `renv` jednakowo. Serwis w Dockerze nie dotyka dysku hosta.
-- **Przejściowo (M1):** bind mount wybranych bibliotek (`R_SYSTEM_LIBRARY`, `R_USER_LIBRARY` w `.env`)
-  tylko do odczytu; klient R działa w kontenerze `r-extract`.
-  Nie jest docelowy: folder jest ustalany przy starcie compose i nie da się go zmienić dynamicznie,
-  a kontener nie wie, kiedy coś zainstalowano.
-- Odrzucone: ekstrakcja przez R hosta wywoływana z Pythona na hoście (łamie „Python tylko w Dockerze”).
-- Sprawdzone: R 4.5.1 w kontenerze czyta dokumentację pakietów zainstalowanych przez R 4.3.3,
-  bo ekstrakcja tylko czyta pliki (`help/*.rdb`, `DESCRIPTION`), nie ładuje pakietów.
+*2026-11 · Accepted; details in `docs/design/verification.md` (M3)*
 
-## 2026-11 — Wykrywanie zmian: hash wejścia, nie wektora; stan w Qdrancie
+Deterministic checks first, the LLM only for corrections; the source of truth is the installed
+version; a bounded loop (at most N corrections, time limits); code from the model runs only in an
+isolated sandbox, never automatically in the user's session; every check gives a structured result
+(metrics); the user sees what was checked and corrected. Functions and arguments are extracted with
+R's parser, not with regular expressions.
 
-- Hash wektora nic nie daje: żeby go policzyć, trzeba najpierw policzyć embedding — najdroższy krok.
-  Wektor jest deterministyczną funkcją wejścia, więc hashujemy wejście.
-- **Poziom pakietu:** manifest `(pakiet, Version, Built)` z `DESCRIPTION`. `Built` zmienia się przy
-  każdej reinstalacji (też tej samej wersji, np. z GitHuba). Niezmienione pakiety pomijane w całości.
-- **Poziom chunka:** `content_hash = sha256(tożsamość embeddera + tekst)` w payloadzie (tożsamość =
-  model + prefiks dokumentu: wszystko, od czego zależy wektor). Przed embeddingiem szukamy w Qdrancie
-  punktu o tym samym hashu i kopiujemy jego wektor — embedding tylko dla nowych tekstów.
-- **Wersja chunkera nie należy do hasha**, tylko do rejestru (`index_format` = wersja chunkera +
-  tożsamość embeddera + `max_chars`). Wektor zależy wyłącznie od tekstu i modelu; ale po zmianie
-  chunkera niezmieniona instalacja nie zostałaby wysłana — dlatego zmiana `index_format` wymusza
-  ponowne wysłanie pakietu, a hashe sprawiają, że embedding obejmie tylko chunki o zmienionym tekście.
-- **Stan indeksu w Qdrancie**, nie w pliku: osobna kolekcja bez wektorów `<kolekcja>_packages`, jeden
-  punkt na (biblioteka, pakiet) z instalacją i `index_format` — jedno źródło prawdy, nie rozjedzie
-  się z indeksem. (Qdrant obsługuje kolekcje bez wektorów — sprawdzone na v1.19.1.)
-- Jedna kolekcja dla wszystkich bibliotek, rozróżnianych polem `library` (decyzja do potwierdzenia przy `renv`).
+<a id="adr-11"></a>
+## 11. Tests against a real Qdrant (testcontainers)
 
-## 2026-11 — Python docelowo tylko w Dockerze; na hoście tylko R
+*2026-11 · Accepted*
 
-Na czas developmentu Python działa na hoście przez `uv`. Kolejne etapy (M1: usługa `rag` w compose
-z HTTP API, M2: pakiet R na hoście) mają usunąć tę potrzebę — użytkownik instaluje tylko R
-(+ ewentualnie RStudio) i Docker.
+**Decision.** Integration tests use a real Qdrant in a container (testcontainers) instead of a fake
+HTTP server or files on disk; one container and one shared collection per test run, emptied
+between tests (creating a collection with its indexes takes seconds). Pure logic (parsing,
+chunking, the sync protocol) is tested without Docker. Ollama is replaced by a deterministic fake
+embedder — a real model means minutes of downloading and non-determinism.
+**Consequences.** Without Docker, those tests are skipped, not failed.
 
-## 2026-11 — Testy z prawdziwym Qdrantem przez testcontainers
+<a id="adr-12"></a>
+## 12. Python only in Docker; only R on the user's computer
 
-Docelowo testy integracyjne używają prawdziwego Qdranta w kontenerze (testcontainers) zamiast
-fałszywego serwera HTTP i plików JSONL na dysku. Czysta logika (parsowanie Rd, chunking, diff
-manifestów) nadal testowana bez Dockera — szybko. Ollama w testach zostaje zastąpiona
-deterministycznym `FakeEmbedder` (prawdziwy model to minuty pobierania i niedeterminizm).
+*2026-11 · Accepted*
 
-## 2026-11 — Weryfikacja odpowiedzi: zasady
+The user installs only R (and maybe RStudio) and Docker. During development Python also runs on the
+host through `uv`; the milestones remove that need step by step (the service is in Docker since
+[20](#adr-20), the R client on the host since [23](#adr-23)).
 
-Szczegóły w `docs/design/verification.md` (M3). Zasady: najpierw sprawdzenia deterministyczne,
-LLM tylko do poprawek; źródło prawdy = zainstalowana wersja; ograniczona pętla (max N poprawek,
-limity czasu); kod modelu wykonywany wyłącznie w izolowanym sandboxie, nigdy automatycznie
-w sesji użytkownika; każde sprawdzenie daje ustrukturyzowany wynik (metryki); użytkownik widzi,
-co sprawdzono i poprawiono. Wydobywanie funkcji i argumentów parserem R, nie regexem.
+<a id="adr-13"></a>
+## 13. Change detection hashes the input, not the vector
 
-## 2026-11 — Observability: logging + MLflow
+*2026-11 · Accepted*
 
-- Logi: `logging` ze stdlib. `print` tylko dla komunikatów CLI dla użytkownika.
-- Ślady pojedynczych pytań (MLflow Tracing) i eksperymenty (MLflow Tracking) — jedno narzędzie,
-  lokalnie w compose, porównania przebiegów jako materiał do pracy.
-- MLflow tylko w jednym module (`rag/observability/`); bez niego wszystko działa, testy go nie potrzebują.
-- Wyniki eksperymentów także w `results/` (JSON w gicie) — źródło prawdy dla pracy.
-- Odrzucone: Prometheus/Grafana/Langfuse — przesada przy jednym użytkowniku i jednej maszynie.
+**Context.** Embedding is by far the most expensive step; a re-index should embed only what changed.
+**Decision.**
+- Hashing a vector gains nothing: to compute it, the embedding must be computed first. The vector is
+  a deterministic function of its input, so the input is hashed.
+- **Package level:** the manifest `(package, Version, Built)` from `DESCRIPTION`. `Built` changes on
+  every reinstall, even of the same version (e.g. from GitHub). Unchanged packages are skipped whole.
+- **Chunk level:** `content_hash = sha256(embedder identity + text)` (the identity is the model and
+  the document prefix: everything the vector depends on). Before embedding, a point with the same
+  hash is looked up and its vector reused.
+- **The chunker version is not part of the hash** but of the registry's `index_format` (chunker
+  version + embedder identity + chunk size): a changed format makes every package be sent again,
+  and the hashes keep the embedding to the chunks whose text actually changed.
+- **The state of the index lives in Qdrant**, not in a file: a vectorless collection
+  `<name>_packages`, one point per (library, package) — one source of truth that cannot drift from
+  the index. (Qdrant supports collections without vectors; checked on v1.19.1.)
 
-## 2026-11 — Bez porównania z modelami chmurowymi
+<a id="adr-14"></a>
+## 14. Library sync from the host, triggered by changes
 
-Lokalność to założenie projektu. Porównujemy lokalne modele różnej wielkości; model chmurowy jako
-punkt odniesienia — tylko jeśli promotor o to poprosi.
+*2026-11 · Accepted; the transitional bind mount is superseded by [23](#adr-23)*
 
-## 2026-11 — Cały kod w `src/`, podzielony według roli
+**Goal.** The user installs a package → the re-index starts by itself → the package is searchable.
+**Decision (target, M2).** An R package on the host notices changes (session start,
+`addTaskCallback()` after every command, a manual `sync()`) and sends the changed packages to the
+API in Docker. R has no "after install" hook, but the callback checks the state of the libraries,
+so it works the same for `install.packages`, `pak` and `renv`. The service never touches the
+host's disk.
+**Transitional (first version of M1):** the host libraries were bind-mounted read-only into the R
+container. Replaced in [23](#adr-23): a mounted folder had to exist, and the set of folders was
+fixed when compose started.
+**Alternatives.** Extraction by the host's R, started from Python on the host — breaks [12](#adr-12).
 
-- `src/extraction/` — skrypt R (ekstrakcja), `src/rag/` — pakiet Pythona z podpakietami:
-  `ingestion/` (dokumentacja → indeks), `retrieval/` (zapytanie → chunki), `services/`
-  (klienci Ollamy i Qdranta — jedyne miejsce z I/O sieciowym), `evaluation/` (metryki).
-- Instalacja przez uv (`uv_build`), komenda `uv run rag`. Układ `src/` gwarantuje, że testy
-  działają na zainstalowanym pakiecie, a nie przypadkiem na plikach z katalogu roboczego.
-- Oddzielenie `services/` od logiki pozwala testować wszystko bez Dockera (fakes) i podmieniać
-  usługi (np. inny magazyn wektorów) bez ruszania reszty.
+<a id="adr-15"></a>
+## 15. Thin R client, thick Python service
 
-## 2026-11 — CPU/GPU jako dwie komendy: `make up` i `make up-gpu`
+*2026-11 · Accepted*
 
-Wcześniej Makefile wykrywał GPU, uruchamiając próbny kontener — działało, ale było nieczytelne.
-Teraz wybór jest jawny: `up-gpu` dokłada `docker-compose.gpu.yml` (rezerwacja GPU NVIDIA dla Ollamy).
-Plik GPU jest osobny, bo na maszynie bez NVIDIA ta rezerwacja wywraca `docker compose up`.
-`scripts/smoke.sh` (parsowanie JSON w awk) zastąpione `rag check` w Pythonie.
+**Context.** The author is not fluent in R, and has to understand and defend every line.
+**Decision.** R does only what nothing else can: list the installed packages (`DESCRIPTION`) and
+turn the compiled help database (`help/*.rdb`, R's internal format) into text; from M3 also the
+symbol table. Every decision — what to send, batch size, chunking, hashes, embeddings,
+consistency, removal, logging — is made in Python; the R client carries out the service's plan.
+R code stays small and Python-like (named functions, `for` loops, lists), with `testthat` tests as
+its specification. No parallelism in R until a measurement shows a bottleneck.
+**Consequences.** Chunking can change (M5) without updating code on users' computers or
+re-extracting every package.
 
-## 2026-10 — Zależności tylko, gdy wnoszą coś realnego (zastąpione, zob. wyżej)
+<a id="adr-16"></a>
+## 16. Sync over HTTP from the start, no intermediate files
 
-HTTP do Ollamy i Qdranta przez `urllib` (`rag/services/http.py`), bez `httpx`/`requests`/`qdrant-client`.
-Używamy kilku prostych endpointów JSON, więc biblioteka byłaby tylko nakładką: własny cienki
-klient to ~30 linii, łatwo go podmienić w testach (`FakeServices`). Biblioteki, które dają realną
-funkcjonalność (np. BM25, reranker, framework pod HTTP API), dodajemy bez oporów, z notką tutaj.
+*2026-11 · Accepted*
 
-## 2026-10 — Lokalne modele przez Ollamę: qwen3:1.7b + nomic-embed-text
+**Context.** The first plan wrote whole libraries to JSONL files, with an API to come later.
+**Decision.** The final protocol right away: the client sends the manifest (a few KB), the service
+answers with a plan (what to send, what it removed, the batch size), and each planned package goes
+through `begin` → batches of pages → `commit`. Until `commit` the old version is current; an
+interrupted transfer is simply asked for again. Each endpoint answers only after the batch is
+stored — natural backpressure, with no job queue and no status polling.
+**Alternatives.** Files: throw-away work, they grow with large libraries, and need tricks
+(`.partial` files) so that an interrupted extraction does not look complete.
 
-- LLM `qwen3:1.7b` (~1.4 GB): działa obok modelu embeddingów na GPU 6 GB i na CPU.
-  Większe modele (4b, 8b) do porównania w M4. `think: false`, bo „myślenie” Qwen3 jest wielokrotnie wolniejsze.
-- Embeddingi `nomic-embed-text` (768 wym.) z prefiksami `search_document:` / `search_query:`,
-  na których model był trenowany.
+<a id="adr-17"></a>
+## 17. Pydantic for data at the boundaries
 
-## 2026-10 — Qdrant przez REST
+*2026-11 · Accepted*
 
-Qdrant w Dockerze, kolekcja `r_docs`, odległość kosinusowa, indeks na polu `package` (filtrowanie
-po pakiecie). Re-indeksowanie pakietu najpierw liczy embeddingi, potem usuwa stare punkty
-i zapisuje nowe — błąd embeddingu nie psuje istniejącego indeksu. Id chunków to UUID5
-z `pakiet/temat/numer`, więc są stabilne.
+**Decision.** Everything that crosses a boundary of the system — what the R client sends, registry
+entries, the service's answers — is a pydantic model in one file, `rag/schemas.py`. FastAPI
+validates requests with them for free: a missing, empty or unknown field (e.g. a typo in the R
+client) is a readable `422` before any of our code runs. The models are immutable and compare by
+value, so the sync plan compares a reported installation with the stored one with a plain `==`.
+Internal types that never leave the process (`Chunk`, `Point`, `Hit`) stay dataclasses.
 
-## 2026-10 — Chunking stron pomocy
+<a id="adr-18"></a>
+## 18. Incremental indexing: generations, activated at commit
 
-- Źródło: tekst renderowany przez R (`tools::Rd2txt`), dzielony na sekcje.
-- Każdy chunk zaczyna się nagłówkiem `pakiet::temat - tytuł` (+ aliasy), żeby był zrozumiały sam.
-- Sekcje pakowane do ~1500 znaków; `Examples` w osobnych chunkach (kod odpowiada na inne pytania
-  niż proza); sekcje autorów pomijane; tematy `internal` pomijane przy ekstrakcji.
+*2026-11 · Accepted*
 
-## 2026-10 — Ewaluacja retrievalu: hit@k i MRR
+**Decision.**
+- Each version of a package is its own *generation* of points (a hash of `built`, the extractor
+  version and the index format), written as inactive.
+- `commit` first activates the new generation, then deletes the old one: searches (`active: true`)
+  see one version or, for a moment, both — never neither, never a mix.
+- An interrupted transfer leaves the old generation active and the registry still naming it, so the
+  next plan asks for the package again; `begin` removes inactive leftovers; a retried batch is
+  harmless (same ids, vectors from the hashes).
+- Payload indexes only for the fields that are filtered on (`library`, `package`, `generation`,
+  `content_hash`, `aliases`, `active`): each costs ~0.5 s when a collection is created. Creating
+  them without waiting does not help — it moves the cost to the first write (measured: 4 s).
+**Alternatives.** Updating in place (the same ids for the new version) — during a transfer, and
+after an interrupted one, the index would mix pages of two versions.
 
-Pytanie ma listę aliasów stron, które na nie odpowiadają; trafienie = chunk z tematu o takim aliasie.
-Rangi liczone po chunkach (tym, co faktycznie trafi do promptu), nie po unikalnych tematach.
+<a id="adr-19"></a>
+## 19. Dependencies: an industry standard or a real gain
+
+*2026-11 · Accepted; supersedes [5](#adr-5)*
+
+**Decision.** An external library is used when it is an **industry standard** or **clearly makes
+the job easier or faster** (pydantic, FastAPI, numpy, BM25, …). We do not rewrite by hand what a
+mature library does well: a standard is understandable to others by definition. Only thin wrappers
+that add nothing are avoided: the clients of Ollama and Qdrant stay on `urllib` (a few JSON
+endpoints, easy to replace in tests). Every new dependency gets a note here.
+
+<a id="adr-20"></a>
+## 20. The HTTP API of the sync
+
+*2026-11 · Accepted*
+
+**Decision.**
+- One endpoint per step of the indexer: `POST /sync`, `/packages/begin`, `/packages/pages`,
+  `/packages/commit`, and `GET /health` (which also reports the `index_format`, so a client can see
+  that a model change will force a full re-index). Request bodies are the models of `schemas.py`;
+  every package step carries the whole installation, so the server keeps no session.
+- Handlers are plain `def`, not `async`: indexing blocks on HTTP calls to Ollama and Qdrant, so
+  FastAPI runs each handler in a worker thread.
+- Errors: `422` naming the field (`extra="forbid"` catches typos in the client); `503` when Ollama
+  or Qdrant is down (safe to retry); at most 500 pages per request.
+- Logging: a middleware logs every request (method, path, status, time); `/health` only at DEBUG,
+  since the health check polls it every 5 s. The indexer logs the details (plan, commit, batches).
+- Run with `rag serve` (uvicorn); in Docker the `rag` service, built by the root `Dockerfile`
+  (the build context needs `pyproject.toml` and `uv.lock`).
+- Dependencies: **FastAPI** and **uvicorn** (the standard; validation and `/docs` for free); in
+  tests, `TestClient` with **httpx2** (Starlette's recommended successor of `httpx`).
+**Alternatives.** A server on the standard library's `http.server` — validation, error codes and
+API documentation written by hand: exactly what FastAPI does well.
+
+<a id="adr-21"></a>
+## 21. The R client over HTTP
+
+*2026-11 · Accepted*
+
+**Decision.**
+- Files by role: `extract.R` reads the installed packages (no network), `api.R` holds the
+  conversation with the API. The client makes no decisions: it sends the manifest and does what the
+  plan says.
+- `api_post()` is the only place with `httr2`: JSON bodies, up to 3 attempts on `503` (safe, since
+  the API is idempotent), and on an error the service's own explanation (e.g. which field is wrong).
+- A package that fails: a message and on to the next one; with no `commit` the old version stays
+  active and the next sync asks again. `sync` exits with an error if anything failed.
+- `testthat` tests with `httr2::local_mocked_responses`: a fake API records the requests; the tests
+  check the order of the conversation, the batch sizes and that the fields match the schemas,
+  without Docker or Python.
+**Consequences.** Nothing is written to disk on the way.
+
+<a id="adr-22"></a>
+## 22. Tests by level: unit, integration, contract, e2e
+
+*2026-11 · Accepted*
+
+**Decision.**
+- A folder per level (`tests/unit`, `integration`, `contract`, `e2e`), Python and R together
+  (`tests/<level>/r/` for testthat): the level shows in the path, not in the language. Every
+  folder says in its `__init__.py` what it covers and what it needs.
+- The contract between R and Python: shared example requests (`tests/contract/examples/*.json`).
+  Python checks that the API accepts them; R checks that the client sends requests of the same
+  shape (the same fields at every level). A change on one side that the other does not follow
+  breaks a test instead of a user's sync.
+- e2e on the real stack, but with its own API container and a throwaway collection, so the test
+  never touches the user's index. Not part of `make test` (needs `make up`, takes ~30 s).
+- The R tests run in their own container (`r-test`, the same image as the R client) that mounts
+  only the code and the tests — no host libraries, no running services.
+**Consequences.** Every new feature gets tests at every level it concerns.
+
+<a id="adr-23"></a>
+## 23. R client on the host; `init` / `doctor`; two modes
+
+*2026-11 · Accepted; supersedes the bind mount of [14](#adr-14)*
+
+**Context.** Bind-mounting the host's libraries into a container meant the folders had to exist
+(the personal library appears only with the first `install.packages()`), and the set was fixed —
+no way to point at any folder (an addin, `renv`) without changing `docker-compose.yml`.
+**Decision.**
+- **The R client runs on the host** (part of M2 moved into M1): the user's R sees every folder, and
+  `.libPaths()` lists only libraries that exist. No container mounts host folders.
+- **A library is its path** (absolute, with `/`). Chosen in `init` and saved as `RDOCS_LIBRARIES`
+  (separated like `R_LIBS`: `:`, or `;` on Windows); if not chosen, `.libPaths()`. One place makes
+  that choice (`selected_libraries()`), which the addin will replace.
+- **`init` and `doctor` are the same checks** (`CHECKS` in `src/client/setup.R`): each returns a
+  result, a hint and an optional fix. `doctor` reports; `init` offers the fixes. A new requirement =
+  a new check and a row in the requirements table of [setup.md](setup.md).
+- **Nothing without consent:** installing R or httr2 and starting the services only after a "yes";
+  with no terminal, the answer is always "no".
+- **The bootstrap is two small scripts** (`init.sh` for Linux and macOS, `init.ps1` for Windows),
+  because no language is present everywhere before R is installed; they only check for R. The rest
+  is R — the same on every system, and it moves straight into the R package (M2) and the addin (M6).
+- **`GET /health` reports the dependencies** (Qdrant, Ollama, models), so every client — `doctor`,
+  the addin, `curl` — sees the same thing. Always `200` while the API runs (Docker's health check),
+  `degraded` with the reason.
+- **Docker mode** (`make sync-docker`): the same client in a container, on the Docker library only,
+  from a dated CRAN snapshot — for anyone without R, and as a **fixed evaluation corpus**, the same
+  on every machine regardless of what anyone has installed.
+- `src/extraction/` renamed to `src/client/`: it is the whole R client now.
+- Configuration in the project's `.env` for now; in M2 it moves to `tools::R_user_dir("rdocs", "config")`.
+**Alternatives.** Python for the bootstrap (breaks [12](#adr-12)); a single shell script (no shell on Windows).
+
+<a id="adr-24"></a>
+## 24. Disappearing libraries: the client decides, only about its own
+
+*2026-11 · Accepted*
+
+**Decision.**
+- The service remembers the known libraries (collection `<name>_libraries`: path and origin); before
+  a sync, the client checks whether their folders still exist (`dir.exists`) — only it can see its disk.
+- **Origin** (`host:<computer>` or `docker`): a client judges only libraries it indexed itself.
+  Otherwise a sync on the host would delete the Docker library (the evaluation corpus), since
+  `/libraries/docker` does not exist on the host.
+- Only a **folder that is gone** is dropped. A library that still exists but is no longer chosen is
+  kept, with a message showing the `forget` command: with several projects on one computer each
+  sees different libraries, so "not chosen here" does not mean "not needed".
+**Alternatives.** The client sends the full list of its libraries and the service drops the rest —
+projects would delete each other's libraries.
+
+<a id="adr-25"></a>
+## 25. `rag ask`: with and without RAG differ only in the prompt
+
+*2026-11 · Accepted*
+
+**Decision.** With RAG, the model gets the question and the `k` closest chunks of the documentation
+of the **installed versions**, labelled `[package::topic] (package version)`, and is told to answer
+from them and cite them. Without RAG, the question alone. The same model, the same question — so the
+comparison measures exactly what the documentation adds (the research question). An empty search
+result is an explicit "no documentation found" rather than an empty context, so the model says it
+does not know instead of guessing. No verification yet ([10](#adr-10), M3).
+**Consequences.** First example, `reframe()` from dplyr 1.1.4: without RAG the model invented what
+the function does and an argument; with RAG it answered from the documentation and cited it.
+
+<a id="adr-26"></a>
+## 26. The version of the R reading code is part of the installation
+
+*2026-11 · Accepted*
+
+**Context.** The first real sync showed that pages running R code while rendering (`\Sexpr`, e.g.
+`generics`) load their own package, which R finds only on `.libPaths()` — `generics` was indexed with
+0 pages. After the fix, the registry still considered the package current: a change in the R reading
+code changes the text without changing the installation.
+**Decision.**
+- The library being read is put on `.libPaths()` for the time of reading.
+- `EXTRACTOR_VERSION` in `src/client/extract.R` is a field of the installation. Every request carries
+  the installation anyway, so the server stays stateless and the "is it current" comparison works
+  unchanged. It is part of the generation key: re-sending creates a new generation, and the old one
+  stays searchable until `commit`.
+- Registry entries from before this change read as version 0, so they are sent again.
+**Consequences.** Measured: re-sending 11 packages (1183 chunks) with unchanged text took 14.3 s
+instead of the 5 min 29 s of the first sync — not one vector had to be computed again.
+**Alternatives.** The extractor version in the server's `index_format` — it is a version of the
+client's code, which the server does not know.

@@ -30,7 +30,7 @@ your R                                 Docker
 | | Needed for | Checked and (with your consent) fixed by `init` |
 |---|---|---|
 | R ≥ 4.1 | indexing your own libraries | offers to install R (apt, dnf, brew, winget) |
-| R package `httr2` | the R client | offers `install.packages("httr2")` |
+| R packages `httr2`, `jsonlite` | the R client | offers `install.packages(...)` |
 | Docker with Compose v2, running | the services | hint only |
 
 No R on your computer? Use Docker mode (below). [uv](https://docs.astral.sh/uv/) is needed only for
@@ -92,6 +92,14 @@ make format     # automatic fixes
 Tests are organised by level in `tests/`: `unit/`, `integration/` (a real Qdrant via
 testcontainers), `contract/` (the API between the R client and the service, checked from both
 sides against shared example requests) and `e2e/`.
+
+## Documentation
+
+- [Goals and research questions](docs/goal.md)
+- [Architecture](docs/architecture.md): components, the sync protocol, data in Qdrant, runtime view
+- [Setup and operations](docs/setup.md): the flow on Linux, macOS and Windows, configuration, CPU/GPU, troubleshooting
+- [Roadmap](docs/roadmap.md): milestones, measured results, what comes next
+- [Decision log](docs/decisions.md): architecture decision records
 
 ## Layout
 

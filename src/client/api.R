@@ -13,7 +13,8 @@
 
 # A clear message instead of "there is no package called 'httr2'".
 require_httr2 <- function() {
-  if (!requireNamespace("httr2", quietly = TRUE)) stop("the R package httr2 is missing. Run: ", command_for("init"), call. = FALSE)
+  absent <- missing_client_packages()
+  if (length(absent) > 0) stop("missing R packages: ", paste(absent, collapse = ", "), ". Run: ", command_for("init"), call. = FALSE)
 }
 
 # GET from the API (e.g. /health) and return the JSON answer as an R list. No retries: used to

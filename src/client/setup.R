@@ -63,20 +63,53 @@ check_r <- function() {
   check_result(FALSE, version, hint = paste0("R ", MIN_R_VERSION, " or newer is needed: https://cloud.r-project.org"))
 }
 
-check_httr2 <- function() {
-  if (requireNamespace("httr2", quietly = TRUE)) {
-    return(check_result(TRUE, as.character(utils::packageVersion("httr2"))))
-  }
-  check_result(FALSE, "not installed", hint = 'in R: install.packages("httr2")', fix = install_httr2)
+# On Linux, R compiles packages from source, and httr2's dependencies (the R packages curl and
+# openssl) need the development files of two system libraries. Which are missing, as far as
+# pkg-config can tell (no pkg-config, or another system: nothing to report).
+missing_system_libraries <- function() {
+  if (Sys.info()[["sysname"]] != "Linux" || Sys.which("pkg-config") == "") return(character(0))
+  needed <- c("libcurl", "openssl")
+  found <- vapply(needed, function(lib) system2("pkg-config", c("--exists", lib)) == 0, TRUE)
+  needed[!found]
 }
 
-# Install httr2 into the personal library (no admin rights needed). R creates that folder only
-# when asked, so create it first.
-install_httr2 <- function() {
+LINUX_LIBRARIES_HINT <- paste(
+  "install them first -- Debian/Ubuntu/Mint: sudo apt-get install -y libcurl4-openssl-dev libssl-dev;",
+  "Fedora: sudo dnf install -y libcurl-devel openssl-devel"
+)
+
+# The R packages the client needs. jsonlite reads the API's JSON answers; httr2 only "suggests"
+# it, so installing httr2 alone does not bring it.
+CLIENT_PACKAGES <- c("httr2", "jsonlite")
+
+missing_client_packages <- function() {
+  CLIENT_PACKAGES[!vapply(CLIENT_PACKAGES, requireNamespace, TRUE, quietly = TRUE)]
+}
+
+# (`absent`, `missing`: tests pass their own.)
+check_httr2 <- function(absent = missing_client_packages(), missing = missing_system_libraries()) {
+  if (length(absent) == 0) {
+    versions <- vapply(CLIENT_PACKAGES, function(p) paste(p, utils::packageVersion(p)), "")
+    return(check_result(TRUE, paste(versions, collapse = ", ")))
+  }
+  detail <- paste("not installed:", paste(absent, collapse = ", "))
+  if ("httr2" %in% absent && length(missing) > 0) {
+    # Installing would compile for minutes and then fail: say what is missing instead. Not fixed
+    # here, since installing system libraries needs administrator rights (sudo).
+    detail <- paste0(detail, "; compiling httr2 needs system libraries: ", paste(missing, collapse = ", "))
+    return(check_result(FALSE, detail, hint = LINUX_LIBRARIES_HINT))
+  }
+  hint <- sprintf("in R: install.packages(c(%s))", paste0('"', absent, '"', collapse = ", "))
+  check_result(FALSE, detail, hint = hint, fix = function() install_client_packages(absent))
+}
+
+# Install the client's packages into the personal library (no admin rights needed). R creates
+# that folder only when asked, so create it first.
+install_client_packages <- function(packages = missing_client_packages()) {
   lib <- path.expand(strsplit(Sys.getenv("R_LIBS_USER"), .Platform$path.sep, fixed = TRUE)[[1]][1])
   dir.create(lib, recursive = TRUE, showWarnings = FALSE)
   .libPaths(c(lib, .libPaths()))
-  utils::install.packages("httr2", lib = lib, repos = "https://cloud.r-project.org")
+  utils::install.packages(packages, lib = lib, repos = "https://cloud.r-project.org")
 }
 
 # The output of `docker <args>`, or NULL if docker is missing or the command failed.
@@ -131,25 +164,25 @@ docker_compose <- function(args) {
 }
 
 # The API's own report (GET /health), or NULL if it does not answer.
+# The answer of GET /health, or the error message (a string) if there is no answer.
 api_health <- function() {
-  if (!requireNamespace("httr2", quietly = TRUE)) return(NULL)
-  tryCatch(api_get("/health"), error = function(e) NULL)
+  tryCatch(api_get("/health"), error = function(e) conditionMessage(e))
 }
 
 check_api <- function() {
-  if (!requireNamespace("httr2", quietly = TRUE)) return(check_result(FALSE, "not checked: needs httr2"))
+  if (length(missing_client_packages()) > 0) return(check_result(FALSE, "not checked: needs httr2 and jsonlite"))
   health <- api_health()
-  if (is.null(health)) {
-    return(check_result(FALSE, paste("no answer at", rag_url()),
+  if (is.character(health)) {
+    return(check_result(FALSE, paste0("no answer at ", rag_url(), " (", health, ")"),
                         hint = paste("start the services:", command_for("up")), fix = start_services))
   }
   check_result(TRUE, paste(rag_url(), "-", health$status))
 }
 
 check_services <- function() {
-  if (!requireNamespace("httr2", quietly = TRUE)) return(check_result(FALSE, "not checked: needs httr2"))
+  if (length(missing_client_packages()) > 0) return(check_result(FALSE, "not checked: needs httr2 and jsonlite"))
   health <- api_health()
-  if (is.null(health)) return(check_result(FALSE, "not checked: the API does not answer"))
+  if (is.character(health)) return(check_result(FALSE, "not checked: the API does not answer"))
   details <- vapply(health$services, function(s) paste0(s$name, ": ", s$detail), "")
   ok <- all(vapply(health$services, function(s) isTRUE(s$ok), TRUE))
   hint <- if (ok) "" else paste("start the services and pull the models:", command_for("up"))

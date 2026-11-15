@@ -1,138 +1,155 @@
-# Roadmapa
+# Roadmap
 
-Żywy dokument: kolejność i zakres zmieniają się, gdy pojawi się lepszy pomysł albo wyniki
-pokażą coś nieoczekiwanego. Bez dat — liczy się kolejność.
+A living document: order and scope change when a better idea comes up or results show something
+unexpected. No dates — what matters is the order.
 
-Zasady:
-- **Najpierw mierz, potem ulepszaj.** Ulepszenia retrievalu wynikają z wyników ewaluacji, nie z przeczucia.
-- **Każdy etap kończy się liczbą**, którą da się pokazać na obronie (patrz „Zysk”). Miary: [goal.md](goal.md#miary-zysku).
-- **Kierunek architektury:** na hoście docelowo tylko R; Python tylko w Dockerze ([architecture.md](architecture.md)).
-- **Logging i observability to cel całego projektu, nie jeden etap.** Każda nowa funkcja od
-  początku loguje, co zrobiła (`logging`), a od M3 każdy krok pytania jest też śledzony
-  (MLflow: ślady i eksperymenty). Ma być zawsze widać, co system robi, ile to trwa i dlaczego.
-- Jedno zadanie = jedna gałąź = jeden lub kilka małych commitów.
+Principles:
+- **Measure first, then improve.** Retrieval improvements follow from evaluation results, not hunches.
+- **Every milestone ends with a number** that can be shown at the defence (see "Gain"; the measures:
+  [goal.md](goal.md#measures-of-gain)).
+- **Direction of the architecture:** the user's computer eventually needs only R and Docker
+  ([architecture.md](architecture.md)).
+- **Logging and observability are a goal of the whole project, not one milestone.** Every new
+  feature logs what it did and how long it took (`logging`); from M3 on, every step of a question
+  is also traced (MLflow: traces and experiments).
+- **Tests grow with the code**, at every level they concern: unit, integration, contract, e2e.
+- One task = one branch = one or a few small commits.
 
-## M0 — Fundamenty ✅
+## M0 — Foundations ✅
 
-- [x] Pipeline: ekstrakcja R → chunking → embeddingi → Qdrant → wyszukiwanie
-- [x] Ewaluacja retrievalu (hit@k, MRR)
-- [x] Struktura `src/` z podpakietami, prosty Makefile (CPU/GPU), `rag check`, pytest, ruff, dokumentacja w `docs/`
+Pipeline (R extraction → chunking → embeddings → Qdrant → search), retrieval evaluation (hit@k,
+MRR), `src/` layout, a simple Makefile (CPU/GPU), `rag check`, pytest, ruff.
 
-**Zysk:** baseline retrievalu na stringr — 16 pytań, hit@1 94%, MRR 0.938.
+**Gain:** retrieval baseline on stringr — 16 questions, hit@1 94%, MRR 0.938.
 
-## M1 — Synchronizacja bibliotek przez HTTP API — must have
+## M1 — Library sync over an HTTP API ✅ (except the items below)
 
-Od razu docelowy protokół (bez plików pośrednich): cienki klient R wysyła tylko to, o co poprosi serwis.
+The final protocol from the start, with no intermediate files: a thin R client sends only what the
+service asks for. What was built:
 
-- [x] Pierwsze uruchomienie jednym poleceniem: `make init` / `.\init.ps1` — bootstrap szuka R (instalacja tylko za zgodą), reszta w R: kontrole z naprawami, wybór bibliotek, start usług; `make doctor` — te same kontrole jako raport ([setup.md](setup.md))
-- [x] Wybór bibliotek: `init` pyta (domyślnie `.libPaths()`, plus dowolne foldery), zapis `RDOCS_LIBRARIES`; biblioteka identyfikowana ścieżką
-- [x] Klient R na hoście (`make sync`) — koniec bind mountów; tryb docker (`make sync-docker`) dla osób bez R i jako stały korpus do ewaluacji
-- [x] `GET /health` raportuje stan Qdranta, Ollamy i pobranych modeli (widzi to `doctor`, później addin)
-- [ ] Sprawdzić `init.ps1` i cały przepływ na Windowsie; sprawdzić przepływ na macOS
-- [x] Ekstrakcja bez instalowania pakietów (tylko odczyt plików); tryb `install` dla eksperymentów
-- [x] Manifest biblioteki: `(pakiet, Version, Built)` z plików `DESCRIPTION` — porównanie bez zmian: 50 s → 1,2 s
-- [x] Usługa `rag` w Dockerze z HTTP API (FastAPI): `POST /sync` (manifest → plan), `begin`, paczki stron, `commit`, `GET /health`; schematy i dokumentacja pod `/docs`
-- [x] Stan indeksu w Qdrancie: rejestr pakietów (kolekcja bez wektorów) + `library`, `built`, `generation`, `content_hash`, `active` w payloadzie chunków
-- [x] Hash treści chunka (`sha256(tożsamość embeddera + tekst)`): embedding tylko dla nowych tekstów, wektory reszty kopiowane z Qdranta
-- [x] Spójność per pakiet (logika `Indexer` + testy): stara wersja aktywna do `commit`; przerwany transfer = ponowna prośba przy następnym syncu
-- [x] Cienki klient R (httr2): manifest → `/sync` → wysyłka paczek stron → `commit`; bez plików pośrednich
-- [x] Logowanie (`logging`, poziom z `LOG_LEVEL`): `Indexer` loguje plan i commit
-- [x] Logowanie każdego żądania API: metoda, ścieżka, status, czas (`make logs`); błędy walidacji jako WARNING, niedostępna Ollama/Qdrant jako 503 + ERROR
-- [x] Próba end-to-end (R → API → Ollama → Qdrant) na 3 małych pakietach: pierwszy sync 27 s, bez zmian 1,5 s, usunięcie pakietu działa; wąskie gardło to embedding (11,6 z 12 s pakietu tcltk na CPU)
-- [x] Porządek testów według poziomu, każdy poziom w swoim katalogu `tests/<poziom>/` (Python i R razem):
-  - **unit** — logika bez I/O (chunking, `rdtext`, schematy, `Indexer` na `MemoryStore`, metryki; R: czytanie pakietów); `make test-unit`, sekundy
-  - **integration** (infrastruktura) — prawdziwe usługi: Qdrant przez testcontainers, klienci HTTP na `FakeOllama`, CLI
-  - **contract** (kontrakty API) — API przez `TestClient` (statusy, walidacja) i klient R na fałszywym API;
-    wspólne przykłady żądań (`tests/contract/examples/`) sprawdzane po obu stronach
-  - **e2e** — cały stos: R → API → Ollama → Qdrant (instalacja, sync, ponowny sync, odinstalowanie); `make test-e2e`, ok. 30 s
-  - `make test` = unit + integration + contract (Python i R); od teraz każda nowa funkcja dostaje testy na odpowiednich poziomach
-- [x] Zmiana kodu czytającego pakiety w R wymusza ponowne wysłanie: `EXTRACTOR_VERSION` (`extract.R`)
-      w każdej `installation`; nowa wersja = nowa generacja (stara widoczna do `commit`)
-- [x] Biblioteka, której już nie ma (usunięty projekt `renv`, stara wersja R): znika z indeksu przy najbliższym syncu; tylko biblioteki własnego pochodzenia (`host:<komputer>` / `docker`); niewybrana, ale istniejąca — `forget` ręcznie
-- [ ] Iteracyjnie: base R, potem data.table, stringr, dplyr (po jednym), usunięcie i reinstalacja pakietu
-- [x] Testy z prawdziwym Qdrantem przez testcontainers (zamiast fałszywego serwera HTTP)
-- [x] Testy klienta R (testthat, `make test-r`): pola stron = schemat API, kolejność rozmowy, paczki, błąd jednego pakietu nie zatrzymuje reszty; kontrole i pytania `init`; e2e w obu trybach
+- **First run in one command:** `make init` / `.\init.ps1` — the bootstrap finds R (installs it
+  only with consent); the rest in R: checks with fixes, choice of libraries, starting the services;
+  `make doctor` — the same checks as a report ([setup.md](setup.md)).
+- **R client on the host** (`make sync`), libraries identified by path, chosen in `init`
+  (default `.libPaths()`); **Docker mode** (`make sync-docker`) for anyone without R and as a fixed
+  evaluation corpus. No container mounts host folders.
+- **`rag` service** in Docker with an HTTP API (FastAPI): `/sync`, `/packages/{begin,pages,commit}`,
+  `/libraries`, `/libraries/forget`, `/health` (with the state of Qdrant, Ollama and the models).
+- **Change detection on three levels:** package installation `(version, built, extractor)`, index
+  format, chunk text (`content_hash`) — embedding only for texts not seen before.
+- **Consistency per package:** generations, the old version searchable until `commit`; an
+  interrupted transfer is asked for again on the next sync.
+- **Libraries that disappear** are dropped by the next sync — only those of the client's own origin.
+- **Logging** of every API request and every synced package (`make logs`, `LOG_LEVEL`).
+- **Tests by level** in `tests/` (unit, integration with a real Qdrant via testcontainers, contract
+  checked from both the R and the Python side, e2e on the whole stack in both client modes).
 
-**Zysk:** czas synchronizacji: pełne przeindeksowanie vs poziom pakietu vs poziom pakietu + chunków;
-gdzie jest wąskie gardło (ekstrakcja w R, transport, embedding).
+Measured on CPU, Docker mode, stringr + dplyr + data.table with dependencies (11 packages,
+386 pages, 1183 chunks):
 
-## Punkt kontrolny: demo dla promotora — najbliższy cel
+| Sync | Time |
+|---|---|
+| first sync | 5 min 29 s (embedding ≈ 3.6 chunks/s — almost all of the time) |
+| no changes | 2.7 s |
+| every package re-sent, text unchanged (new extractor version) | 14.3 s — every vector reused (≈ 23×) |
 
-Pokazać działający przepływ i **pierwszą odpowiedź na pytanie badawcze** (czy RAG poprawia
-odpowiedzi), a potem ustalić z promotorem kierunek dalszych prac (metodologia M4, zakres M6).
+Measured on CPU, host mode (R 4.3.3 on Linux Mint 22.3): base R and the personal library
+(43 packages, ≈ 10 360 new chunks):
 
-- [ ] M1 na żywo: base R, potem data.table, stringr, dplyr; czasy pierwszego syncu, syncu bez zmian, nowego pakietu
-  - [x] tryb docker (CPU): stringr, dplyr, data.table + zależności = 11 pakietów, 386 stron, 1183 chunki;
-        pierwszy sync 5 min 29 s (embedding ok. 3,6 chunka/s, prawie cały czas), **bez zmian 2,7 s**;
-        ponowne wysłanie wszystkich 11 pakietów o niezmienionym tekście (nowa wersja ekstraktora):
-        **14,3 s zamiast 5 min 29 s (≈23×)** — wszystkie wektory użyte ponownie z hashy treści
-  - [ ] tryb host (po `make init`): base R i biblioteka osobista; instalacja nowego pakietu → sync
-- [x] `rag ask` z przełącznikiem `--no-rag`: odpowiedź z kontekstem dokumentacji i przypisami (`pkg::topic`)
-      vs sam model — wycinek M3 bez pętli weryfikacji. Pierwszy przykład: `reframe()` (dplyr 1.1) —
-      bez RAG model zmyśla działanie i argument, z RAG odpowiada zgodnie z dokumentacją i ją cytuje
-- [ ] Zestaw ok. 10 pytań, w których wersja pakietu ma znaczenie (nowe/zmienione funkcje); tabela z RAG / bez RAG
-- [ ] `docs/demo.md`: scenariusz pokazu, przygotowanie (rozgrzanie modeli), pytania do promotora
+| Sync | Time |
+|---|---|
+| first sync | 43 min 23 s (≈ 4.0 chunks/s; the R client used under 1 min of CPU — the rest is embedding) |
+| no changes | 1.0 s |
+| one package installed (`praise`: 2 help pages, 4 chunks) | 1.4 s |
+| that package removed | 1.0 s — dropped from the index |
 
-**Zysk:** pierwsza mierzalna różnica „z RAG / bez RAG” na przykładach, które pokazują wyróżnik
-projektu (zainstalowane wersje); decyzje promotora co do metodologii przed M4.
+The largest packages dominate the first sync (`stats` 1158 chunks ≈ 5 min, `utils` 591,
+`survival` 429). End-to-end tests pass in both client modes (`make test-e2e`, 55 s).
 
-## M2 — Pakiet R na hoście: dynamiczna synchronizacja
+Still open:
+- [x] Host mode live: base R and the personal library; install and remove a package → sync, timed
+- [ ] Check `init.ps1` and the whole flow on Windows; check the flow on macOS
 
-- [ ] Klient R z M1 jako pakiet R (`rdocs`): `setup()`, `doctor()`, `sync()`; konfiguracja w `tools::R_user_dir()` zamiast `.env`
-- [ ] Wyzwalacze: start sesji, `addTaskCallback()` (po każdej komendzie, tani test zmian), ręcznie `sync()`
-- [ ] Wysyłka w procesie R w tle — nie blokuje konsoli użytkownika
-- [ ] Biblioteki projektów `renv` (pole `library` w Qdrancie)
+**Gain:** sync time — full re-index vs package level vs package + chunk level; where the bottleneck
+is (R extraction, transport, embedding): embedding.
 
-**Zysk:** czas od `install.packages()` do dostępności pakietu w RAG.
+## Checkpoint `v0.1.0`: demo for the supervisor
 
-## M3 — Generacja z pętlą weryfikacji
+Show the working flow and the **first answer to the research question** (does RAG improve the
+answers?), then agree with the supervisor on the direction (methodology of M4, scope of M6).
 
-- [ ] Dokument projektowy `docs/design/verification.md` (zasady i poziomy sprawdzeń) przed kodem
-- [ ] Endpoint API dla pytań (`POST /ask`) — `rag ask` z punktu kontrolnego jako CLI
-- [ ] Tabela symboli przy ekstrakcji: eksporty i argumenty funkcji danej wersji
-- [ ] Weryfikacja: składnia → użyte funkcje/argumenty (parser R) → istnienie w zainstalowanej wersji
-      → ugruntowanie w kontekście → opcjonalnie wykonanie w sandboxie; poprawka z konkretnym błędem, max N prób
-- [ ] MLflow Tracing: ślad każdego pytania (retrieval, generacja, weryfikacja)
+- [x] `rag ask` with `--no-rag`: an answer from the documentation with sources (`package::topic`)
+      vs the model alone — a slice of M3 without verification. First example: `reframe()` (dplyr 1.1) —
+      without RAG the model invents what it does and an argument; with RAG it answers from the
+      documentation and cites it
+- [ ] About 10 questions where the package version matters (new or changed functions); a with/without-RAG table
+- [ ] `docs/demo.md`: the demo script, preparation (warming up the models), questions for the supervisor
 
-**Zysk:** działający asystent; ile halucynacji wyłapuje weryfikacja; koszt czasowy weryfikacji.
+**Gain:** the first measurable with/without-RAG difference on examples that show what sets the
+project apart (installed versions); the supervisor's decisions on methodology before M4.
 
-## M4 — Ewaluacja odpowiedzi — główne wyniki pracy
+## M2 — R package on the host: automatic sync
 
-- [ ] Zbiór zadań z wykonywalnym kodem R i oczekiwanym wynikiem (`eval/answers/`)
-- [ ] Pytania zależne od wersji pakietu (argumenty dodane/usunięte między wersjami)
-- [ ] Porównanie: bez RAG / RAG / RAG + weryfikacja × kilka rozmiarów lokalnego modelu
-- [ ] MLflow Tracking dla przebiegów; wyniki także w `results/` (JSON, w gicie)
+- [ ] The R client as an R package (`rdocs`): `setup()`, `doctor()`, `sync()`; configuration in
+      `tools::R_user_dir()` instead of `.env`
+- [ ] Triggers: session start, `addTaskCallback()` (after every command; a cheap check for changes),
+      manual `sync()`
+- [ ] Sending in a background R process — does not block the user's console
+- [ ] Project libraries (`renv`)
 
-**Zysk:** o ile RAG i weryfikacja zwiększają odsetek poprawnych odpowiedzi i zmniejszają halucynacje;
-czy **mały model z RAG dorównuje dużemu bez RAG** (tańszy sprzęt, mniej pamięci, szybciej).
+**Gain:** time from `install.packages()` to the package being searchable.
 
-## M5 — Optymalizacja retrievalu
+## M3 — Answers with a verification loop
 
-- [ ] Wybrane na podstawie M4: hybryda z BM25, reranker, inny chunking, inne embeddingi
-- [ ] Każde ulepszenie jako eksperyment „przed/po”
+- [ ] A design document `docs/design/verification.md` (principles and levels of checks) before code
+- [ ] An API endpoint for questions (`POST /ask`); `rag ask` from the checkpoint as the CLI
+- [ ] A symbol table at extraction: exported functions and their arguments in the installed version
+- [ ] Verification: syntax → functions and arguments used (R parser) → do they exist in the installed
+      version → grounded in the context → optionally executed in a sandbox; a correction with the
+      concrete error, at most N attempts
+- [ ] MLflow Tracing: a trace of every question (retrieval, generation, verification)
 
-**Zysk:** przyrost hit@k / poprawności odpowiedzi na ulepszenie, z kosztem (czas, pamięć).
+**Gain:** a working assistant; how many hallucinations verification catches; what it costs in time.
 
-## M6 — Addin RStudio
+## M4 — Evaluation of answers — the main results
 
-- [ ] UI na bazie pakietu R z M2: pytanie o zaznaczony kod lub ostatni błąd
-- [ ] Odpowiedź w panelu (Shiny gadget) ze źródłami i wynikiem weryfikacji
+- [ ] A set of tasks with executable R code and expected results (`eval/answers/`)
+- [ ] Questions that depend on the package version (arguments added or removed between versions)
+- [ ] Comparison: without RAG / RAG / RAG + verification × several sizes of a local model
+- [ ] MLflow Tracking for the runs; results also in `results/` (JSON, in git)
 
-**Zysk:** demo na obronę; asystent tam, gdzie programista R faktycznie pracuje.
+**Gain:** how much RAG and verification raise the share of correct answers and reduce
+hallucinations; whether **a small model with RAG matches a large one without it** (cheaper
+hardware, less memory, faster).
 
-## M7 — Badanie użyteczności
+## M5 — Retrieval optimisation
 
-- [ ] Scenariusz zadań, kilku uczestników, z asystentem i bez
-- [ ] Zamrożenie wyników
+- [ ] Chosen from the M4 results: hybrid with BM25, a reranker, other chunking, other embeddings
+- [ ] Every improvement as a before/after experiment
 
-**Zysk:** czas rozwiązania zadania i odsetek rozwiązanych zadań z asystentem vs bez.
+**Gain:** the gain in hit@k / answer correctness per improvement, with its cost (time, memory).
 
-## M8 — Pisanie
+## M6 — RStudio addin
 
-## Pomysły (do rozważenia, poza planem)
+- [ ] UI on top of the R package from M2: a question about the selected code or the last error
+- [ ] The answer in a panel (Shiny gadget) with sources and the verification result
 
-- Agentowy RAG: model sam woła narzędzia (`search_docs`, `get_help`, `run_r`) — porównanie ze stałym pipeline'em.
-- Serwer MCP wystawiający RAG dla dowolnego klienta MCP.
-- Positron (IDE od Posit z rozszerzeniami jak VS Code) zamiast/obok addinu RStudio.
-- Obserwowanie folderów biblioteki (polling) jako dodatkowy wyzwalacz synchronizacji.
-- Równoległa wysyłka paczek z klienta R — tylko jeśli pomiary z M1 pokażą, że to wąskie gardło.
+**Gain:** the demo for the defence; the assistant where R programmers actually work.
+
+## M7 — Usability study
+
+- [ ] A task scenario, a few participants, with and without the assistant
+- [ ] Freezing the results
+
+**Gain:** time to solve a task and the share of solved tasks, with the assistant vs without.
+
+## M8 — Writing
+
+## Ideas (to consider, outside the plan)
+
+- Agentic RAG: the model calls tools itself (`search_docs`, `get_help`, `run_r`) — compared with the fixed pipeline.
+- An MCP server exposing the RAG to any MCP client.
+- Positron (Posit's IDE with VS Code-style extensions) instead of, or next to, the RStudio addin.
+- Watching library folders (polling) as another sync trigger.
+- Sending batches in parallel from the R client — only if measurements show it is the bottleneck
+  (so far: embedding is).
