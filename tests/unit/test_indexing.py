@@ -6,9 +6,9 @@ from rag.ingestion.indexing import Indexer
 from rag.ingestion.registry import MemoryRegistry
 from rag.retrieval.search import format_hit, search
 from rag.retrieval.vector_store import MemoryStore
-from rag.schemas import Installation
+from rag.schemas import Installation, Signature
 from tests.fakes import FailingEmbedder, FakeEmbedder
-from tests.fixtures import OVERVIEW, PAGES, STRINGR, sync_package
+from tests.fixtures import EXPORTS, OVERVIEW, PAGES, SIGNATURES, STRINGR, sync_package
 
 REINSTALLED = STRINGR.model_copy(update={"built": "R 4.5.1; ; 2025-06-01 12:00:00 UTC; unix"})
 UPGRADED = STRINGR.model_copy(update={"version": "1.6.0", "built": "R 4.5.1; ; 2025-07-01 12:00:00 UTC; unix"})
@@ -20,7 +20,10 @@ class SyncTestCase(unittest.TestCase):
         self.indexer = self.make_indexer()
 
     def make_indexer(self, **kwargs) -> Indexer:
-        return Indexer(store=self.store, registry=self.registry, embedder=self.embedder, **kwargs)
+        self.signatures = MemoryStore()
+        return Indexer(
+            store=self.store, signatures=self.signatures, registry=self.registry, embedder=self.embedder, **kwargs
+        )
 
     def versions_found(self, question: str) -> set[str]:
         hits = search(question, embedder=self.embedder, store=self.store, k=20, package="stringr")
@@ -125,7 +128,9 @@ class TransferTest(SyncTestCase):
     def test_failed_embedding_keeps_the_previous_version(self):
         sync_package(self.indexer)
         before = dict(self.store.points)
-        failing = Indexer(store=self.store, registry=self.registry, embedder=FailingEmbedder())
+        failing = Indexer(
+            store=self.store, signatures=MemoryStore(), registry=self.registry, embedder=FailingEmbedder()
+        )
         with self.assertRaises(RuntimeError):
             failing.add_pages(UPGRADED, PAGES)
         self.assertEqual(self.store.points, before)
@@ -176,6 +181,61 @@ class ExtractorVersionTest(SyncTestCase):
         self.assertEqual(
             self.store.count({"package": "stringr"}), self.store.count({"package": "stringr", "active": True})
         )
+
+
+class SignaturesTest(SyncTestCase):
+    """The function signatures follow their package through the sync (docs/design/verification.md)."""
+
+    def stored(self, **where) -> dict[str, dict]:
+        return {f"{p.payload['name']}/{p.payload['method_for']}": p.payload for p in self.signatures._select(where)}
+
+    def test_every_documented_function_and_every_export_is_recorded(self):
+        sync_package(self.indexer)
+        stored = self.stored(active=True)
+        self.assertEqual(
+            sorted(stored), ["print/stringr_view", "str_c/", "str_detect/", "str_pad/", "str_squish/", "str_trim/"]
+        )
+        self.assertEqual(stored["str_detect/"]["arguments"], ["string", "pattern", "negate"])
+        self.assertEqual((stored["str_c/"]["documented"], stored["str_c/"]["exported"]), (False, True))
+        self.assertFalse(stored["print/stringr_view"]["exported"])
+        self.assertEqual({p["generation"] for p in stored.values()}, {self.indexer._generation(STRINGR)})
+
+    def test_a_documented_function_that_is_not_exported_is_kept_as_internal(self):
+        internal = Signature(name="str_internal", arguments=["x"], dots=False)
+        self.indexer.begin(STRINGR, OVERVIEW["title"], OVERVIEW["description"], EXPORTS, [*SIGNATURES, internal])
+        self.indexer.commit(STRINGR)
+        self.assertFalse(self.stored()["str_internal/"]["exported"])  # callable only as stringr:::str_internal
+
+    def test_a_function_documented_on_two_pages_is_kept_once(self):
+        self.indexer.begin(STRINGR, OVERVIEW["title"], OVERVIEW["description"], EXPORTS, SIGNATURES + SIGNATURES[:1])
+        self.assertEqual(self.signatures.count({"name": "str_pad"}), 1)
+
+    def test_signatures_are_invisible_until_commit_and_replaced_by_the_next_version(self):
+        sync_package(self.indexer)
+        new_pad = SIGNATURES[0].model_copy(update={"arguments": ["string", "width"]})
+        self.indexer.begin(UPGRADED, OVERVIEW["title"], OVERVIEW["description"], ["str_pad"], [new_pad])
+        self.assertEqual(self.stored(active=True)["str_pad/"]["version"], STRINGR.version)  # old one until commit
+        self.indexer.add_pages(UPGRADED, PAGES)
+        self.indexer.commit(UPGRADED)
+
+        self.assertEqual(list(self.stored()), ["str_pad/"])
+        self.assertEqual(self.stored()["str_pad/"]["arguments"], ["string", "width"])
+
+    def test_an_interrupted_transfer_leaves_no_stray_signatures(self):
+        sync_package(self.indexer)
+        self.indexer.begin(UPGRADED, OVERVIEW["title"], OVERVIEW["description"], ["str_pad"], SIGNATURES[:1])
+        # ...the client stops here; the next sync starts the package again:
+        self.indexer.begin(UPGRADED, OVERVIEW["title"], OVERVIEW["description"], ["str_pad"], SIGNATURES[:1])
+        self.assertEqual(self.signatures.count({"active": False}), 1)
+
+    def test_removed_package_and_forgotten_library_take_their_signatures(self):
+        sync_package(self.indexer)
+        self.indexer.plan("user", [])
+        self.assertEqual(self.signatures.count(), 0)
+
+        sync_package(self.indexer)
+        self.indexer.forget("user")
+        self.assertEqual(self.signatures.count(), 0)
 
 
 class LibrariesTest(SyncTestCase):

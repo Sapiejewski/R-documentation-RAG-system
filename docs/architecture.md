@@ -48,8 +48,9 @@ Inside the R client:
 | `main.R` | commands: `init`, `doctor`, `sync`, `forget`, `install` (Docker mode) |
 | `config.R` | `.env`, the API address, the client's origin, which libraries to index (`selected_libraries()`) |
 | `setup.R` | the checks (`CHECKS`: check + optional fix), `doctor()`, `init()`, questions to the user |
-| `extract.R` | library manifest from `DESCRIPTION` files; help pages as text (`tools::Rd2txt`); no network |
+| `extract.R` | library manifest from `DESCRIPTION` files; help pages as text (`tools::Rd2txt`); function signatures from Usage and `NAMESPACE`; no network |
 | `api.R` | the conversation with the API over `httr2` |
+| `divergence.R` | `make signatures`: how far the function signatures read from the docs are from the code; the only part that loads packages |
 
 Inside the Python package `rag`:
 
@@ -74,7 +75,8 @@ R client                                    rag service
               built)]}                    ──►
                                           ◄──  plan: {send: [...], removed: [...], batch_size}
   for each package in `send`:
-    POST /packages/begin  {installation, title, description}    clear leftovers, store overview
+    POST /packages/begin  {installation, title, description,    clear leftovers, store overview
+                           exports, signatures}                  and function signatures
     POST /packages/pages  {installation, pages: [...]}  × n     chunk, embed new texts, store
     POST /packages/commit {installation}                        switch searches to this version
 ```
@@ -96,6 +98,7 @@ of **its own origin** whose folder no longer exists.
 | `<name>` (default `r_docs`) | chunk | vector + payload: `package`, `version`, `topic`, `title`, `aliases`, `section`, `text`, `library`, `built`, `generation`, `active`, `content_hash` |
 | `<name>_packages` | indexed package (library, package) | the installation (`version`, `built`, `extractor`), `index_format`, chunk count; no vector |
 | `<name>_libraries` | known library | path and origin (`host:<computer>` or `docker`); no vector |
+| `<name>_signatures` | function (or S3 method) of an indexed package | `name`, `arguments`, `dots`, `method_for`, `exported`, `documented`, `package`, `version`, `library`, `generation`, `active`; no vector. Read from the docs ([ADR 28](decisions.md#adr-28)), for checking answers |
 
 Change detection works on three levels, each cheaper than the next step it saves:
 
@@ -105,7 +108,8 @@ Change detection works on three levels, each cheaper than the next step it saves
 | index format | chunker version + embedder identity (model, prefix) + chunk size | every package is sent again |
 | chunk text | `content_hash = sha256(embedder identity + text)` | the chunk is embedded; an unchanged text reuses the stored vector |
 
-**Generations:** each version of a package is stored as its own generation of points
+**Generations:** each version of a package is stored as its own generation of points (chunks and
+signatures alike)
 (`generation` = hash of `built`, extractor version and index format), written as inactive. `commit`
 first activates the new generation, then deletes the old one, so searches (`active: true`) see one
 version or — for a moment — both, never neither, and never a mix.

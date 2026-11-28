@@ -11,7 +11,8 @@
 # text of a page, which pages are kept): the service then asks for every package again.
 #   1  first version
 #   2  the library being read is put on .libPaths(), so pages that load their package render
-EXTRACTOR_VERSION <- 2L
+#   3  function signatures (exports, Usage) are sent too
+EXTRACTOR_VERSION <- 3L
 
 tools::Rd2txt_options(underline_titles = FALSE, width = 80)
 
@@ -87,6 +88,90 @@ help_pages <- function(pkg, lib) {
     )
   }
   pages
+}
+
+# --- function signatures: what a package exports and with which arguments ------------------------
+# Read from the documentation (the Usage section of each help page) and the NAMESPACE file,
+# without loading the package. Checked against the code: tests/unit/r/test-signatures.R.
+
+# The argument names of a call as written in Usage: `f(x, n = 5, ...)` -> c("x", "n", "...").
+# An argument without a default has no name in the call, only a value (the symbol x).
+argument_names <- function(call) {
+  arguments <- as.list(call)[-1]
+  names <- names(arguments)
+  if (is.null(names)) names <- rep("", length(arguments))
+  for (i in seq_along(arguments)) {
+    if (names[i] == "") names[i] <- paste(deparse(arguments[[i]]), collapse = "")
+  }
+  names
+}
+
+# One Usage entry as list(name, arguments, dots, method_for), or NULL if it documents no function.
+#   f(x, ...)                    -> name "f"
+#   \method{print}{factor}(x)    -> name "print", method_for "factor" (an S3 method of print)
+#   names(x) <- value            -> name "names<-", arguments x, value (a replacement function)
+#   iris                         -> NULL (a dataset, not a call)
+signature_of <- function(entry) {
+  if (!is.call(entry)) return(NULL)
+  name <- paste(deparse(entry[[1]]), collapse = "")
+  arguments <- argument_names(entry)
+  if (name == "<-") {
+    target <- entry[[2]]
+    if (!is.call(target)) return(NULL)
+    name <- paste0(paste(deparse(target[[1]]), collapse = ""), "<-")
+    arguments <- c(argument_names(target), "value")
+  }
+  method_for <- ""
+  method <- regmatches(name, regexec("^\\\\S?[34]?method\\{([^}]+)\\}\\{([^}]+)\\}$", name))[[1]]
+  if (length(method) == 3) {
+    name <- method[2]
+    method_for <- method[3]
+  }
+  list(name = name, arguments = I(arguments), dots = "..." %in% arguments, method_for = method_for)
+}
+
+# The functions documented on one help page, from its Usage section.
+usage_signatures <- function(rd) {
+  usage <- tools:::.Rd_get_section(rd, "usage")
+  if (length(usage) == 0) return(list())
+  # The parser of R CMD check: turns \usage{} into R calls; what it cannot parse it leaves out.
+  entries <- tryCatch(tools:::.parse_usage_as_much_as_possible(usage), error = function(e) list())
+  signatures <- list()
+  for (entry in entries) {
+    signature <- signature_of(entry)
+    if (!is.null(signature)) signatures[[length(signatures) + 1]] <- signature
+  }
+  signatures
+}
+
+# Names of every object in a package, from the index of its R code (R/<pkg>.rdx), not loading it.
+package_objects <- function(pkg, lib) {
+  index <- file.path(lib, pkg, "R", paste0(pkg, ".rdx"))
+  if (!file.exists(index)) return(character(0))
+  names(readRDS(index)$variables)
+}
+
+# The names a package exports: the export() list of NAMESPACE, plus the objects matching its
+# exportPattern(). A package without NAMESPACE (base) exports every object.
+package_exports <- function(pkg, lib) {
+  if (!file.exists(file.path(lib, pkg, "NAMESPACE"))) return(sort(package_objects(pkg, lib)))
+  namespace <- parseNamespaceFile(pkg, lib)
+  exports <- namespace$exports
+  if (length(namespace$exportPatterns) > 0) {
+    objects <- package_objects(pkg, lib)
+    for (pattern in namespace$exportPatterns) exports <- c(exports, grep(pattern, objects, value = TRUE))
+  }
+  sort(unique(exports))
+}
+
+# Everything the service needs to check calls against this package: list(exports, signatures).
+# Signatures come from every help page, also those marked `internal` (their text is not indexed,
+# but the functions they document can still be called).
+package_signatures <- function(pkg, lib) {
+  signatures <- list()
+  db <- tools::Rd_db(pkg, lib.loc = lib)
+  for (rd in db) signatures <- c(signatures, usage_signatures(rd))
+  list(exports = I(package_exports(pkg, lib)), signatures = signatures)
 }
 
 # Experiments: install packages into the Docker-only library from the image's

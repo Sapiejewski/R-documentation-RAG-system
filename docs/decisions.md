@@ -33,6 +33,7 @@ the order they were made; a decision is never deleted — when a later one repla
 | 25 | [`rag ask`: with and without RAG differ only in the prompt](#adr-25) | Accepted |
 | 26 | [The version of the R reading code is part of the installation](#adr-26) | Accepted |
 | 27 | [First answer comparison: version-dependent questions, graded by required code](#adr-27) | Accepted |
+| 28 | [Function signatures from the documentation, checked against the code](#adr-28) | Accepted |
 
 ---
 
@@ -444,3 +445,32 @@ names the function but uses it wrongly counts as correct; one that solves the ta
 counts as wrong. Hence the saved answers, and executable tasks in M4.
 **Alternatives.** An LLM as the judge — another model's errors on top, and no local model strong
 enough; grading by hand only — not repeatable as the set grows.
+
+<a id="adr-28"></a>
+## 28. Function signatures from the documentation, checked against the code
+
+*2026-11 · Accepted; details in [design/verification.md](design/verification.md)*
+
+**Context.** Checking answers for functions and arguments that do not exist (M3) needs the
+exported functions of each installed package and their arguments. They are in the indexed help
+pages, but only as text for similarity search, which cannot answer "does this exist".
+**Decision.**
+- The R client reads the signatures from the documentation without loading the package:
+  `NAMESPACE` (`parseNamespaceFile`) and the Usage sections, parsed by the parser `R CMD check`
+  uses. They travel with the help pages and are stored per generation, like the chunks.
+- How far this is from the code is measured with `tools::codoc()`: a test on tricky cases, and the
+  same check over the whole corpus as a number.
+- The switch to reading the signatures from the code (variant b: `getNamespaceExports`, `formals`)
+  is decided by hand, after reading the divergence report, and recorded in an ADR. Nothing
+  switches automatically. Guideline, fixed before measuring: above about 5% of the exported
+  functions rejected for a call the code accepts.
+**Alternatives.** Reading from the code from the start: exact, but it loads every package (slower;
+fails for packages built for another R version). Matching names in the indexed text: no structure,
+so no reliable yes or no.
+**Consequences.** Signatures describe what was documented. Measured with `make signatures` on the
+host's R installation (43 packages, 5,496 exports): 0 functions whose documented arguments differ
+from the code, and 333 exported functions without a Usage entry (aliases, operators), which can
+only be checked for existence. `tools::codoc()` also found none in the Docker library. CRAN runs
+this check on every package it accepts, so only packages from outside CRAN can diverge. Decided
+after reading the report: variant (a). `EXTRACTOR_VERSION` becomes 3, so every package is sent
+again once, with every vector reused.

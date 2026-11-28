@@ -107,7 +107,9 @@ test_that("client packages missing: installed with consent, unless system librar
   expect_false(is.null(only_jsonlite$fix))
 })
 
-test_that("the system libraries for compiling httr2 are found where they are installed", {
-  skip_if(Sys.info()[["sysname"]] != "Linux" || Sys.which("pkg-config") == "", "only on Linux with pkg-config")
-  expect_type(missing_system_libraries(), "character")
+test_that("missing system libraries for compiling httr2 are detected with the real pkg-config", {
+  # The test image installs R packages as binaries, so it has pkg-config but not the development
+  # files of libcurl and OpenSSL: the case of a fresh Linux where `doctor` must say what to install.
+  expect_true(Sys.which("pkg-config") != "")
+  expect_setequal(missing_system_libraries(), c("libcurl", "openssl"))
 })

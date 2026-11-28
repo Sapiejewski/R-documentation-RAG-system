@@ -27,7 +27,9 @@ class ApiTest(unittest.TestCase):
     def setUp(self):
         self.store = MemoryStore()
         self.embedder = FakeEmbedder()
-        self.indexer = Indexer(store=self.store, registry=MemoryRegistry(), embedder=self.embedder, batch_size=2)
+        self.indexer = Indexer(
+            store=self.store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=self.embedder, batch_size=2
+        )
         self.client = TestClient(create_app(self.indexer, "r_docs"))
 
     def test_health_reports_the_index_format(self):
@@ -105,7 +107,9 @@ class ApiValidationTest(unittest.TestCase):
 
     def setUp(self):
         self.store = MemoryStore()
-        indexer = Indexer(store=self.store, registry=MemoryRegistry(), embedder=FakeEmbedder())
+        indexer = Indexer(
+            store=self.store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()
+        )
         self.client = TestClient(create_app(indexer, "r_docs"))
 
     def assert_rejected(self, path: str, body: dict, field: str) -> None:
@@ -133,6 +137,21 @@ class ApiValidationTest(unittest.TestCase):
         body = {"installation": STRINGR.model_dump() | {"package": ""}}
         self.assert_rejected("/packages/commit", body, "package")
 
+    def test_begin_without_the_function_signatures(self):
+        body = {"installation": STRINGR.model_dump(), "title": "t", "description": "d", "exports": []}
+        self.assert_rejected("/packages/begin", body, "signatures")
+
+    def test_a_signature_without_dots(self):
+        signature = {"name": "str_pad", "arguments": ["string"]}
+        body = {
+            "installation": STRINGR.model_dump(),
+            "title": "t",
+            "description": "d",
+            "exports": [],
+            "signatures": [signature],
+        }
+        self.assert_rejected("/packages/begin", body, "dots")
+
     def test_too_many_pages_in_one_request(self):
         body = {"installation": STRINGR.model_dump(), "pages": [PAGES[0]] * (MAX_PAGES_PER_REQUEST + 1)}
         self.assert_rejected("/packages/pages", body, "pages")
@@ -141,7 +160,9 @@ class ApiValidationTest(unittest.TestCase):
 class ApiServiceErrorTest(unittest.TestCase):
     def test_unreachable_ollama_is_503_and_nothing_is_stored(self):
         store = MemoryStore()
-        indexer = Indexer(store=store, registry=MemoryRegistry(), embedder=UnavailableEmbedder())
+        indexer = Indexer(
+            store=store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=UnavailableEmbedder()
+        )
         client = TestClient(create_app(indexer, "r_docs"))
 
         with self.assertLogs("rag.api.app", "ERROR"):
@@ -154,7 +175,9 @@ class ApiServiceErrorTest(unittest.TestCase):
 
 class ApiLoggingTest(unittest.TestCase):
     def setUp(self):
-        indexer = Indexer(store=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder())
+        indexer = Indexer(
+            store=MemoryStore(), signatures=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()
+        )
         self.client = TestClient(create_app(indexer, "r_docs"))
 
     def test_each_request_is_logged_with_status_and_time(self):

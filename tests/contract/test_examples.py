@@ -44,7 +44,11 @@ class ExamplesTest(unittest.TestCase):
 
     def test_the_api_accepts_the_examples_in_protocol_order(self):
         store = MemoryStore()
-        client = TestClient(create_app(Indexer(store=store, registry=MemoryRegistry(), embedder=FakeEmbedder()), "c"))
+        client = TestClient(
+            create_app(
+                Indexer(store=store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()), "c"
+            )
+        )
 
         for name, (path, _) in ENDPOINTS.items():
             with self.subTest(name):

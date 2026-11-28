@@ -58,7 +58,7 @@ class RankingTest(unittest.TestCase):
 class EvaluateTest(unittest.TestCase):
     def test_evaluate_on_fixture_package(self):
         embedder, store = FakeEmbedder(), MemoryStore()
-        sync_package(Indexer(store=store, registry=MemoryRegistry(), embedder=embedder))
+        sync_package(Indexer(store=store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=embedder))
         cases = [
             Case("pad a string to a fixed width", ("str_pad",)),
             Case("remove whitespace from both ends", ("str_trim", "str_squish")),
@@ -91,13 +91,21 @@ class LoggingTest(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             configure_logging("INFO")
-            sync_package(Indexer(store=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()))
+            sync_package(
+                Indexer(
+                    store=MemoryStore(), signatures=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()
+                )
+            )
         self.assertIn("committed user/stringr 1.5.1", err.getvalue())
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             configure_logging("WARNING")
-            sync_package(Indexer(store=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()))
+            sync_package(
+                Indexer(
+                    store=MemoryStore(), signatures=MemoryStore(), registry=MemoryRegistry(), embedder=FakeEmbedder()
+                )
+            )
         self.assertEqual(err.getvalue(), "")
 
 

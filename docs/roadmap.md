@@ -62,6 +62,7 @@ Measured on CPU, host mode (R 4.3.3 on Linux Mint 22.3): base R and the personal
 | no changes | 1.0 s |
 | one package installed (`praise`: 2 help pages, 4 chunks) | 1.4 s |
 | that package removed | 1.0 s — dropped from the index |
+| every package re-sent, text unchanged (extractor 3: + function signatures) | 1 min 41 s — every vector reused; 7,230 signatures stored. Now the R client is most of it (1 min 8 s of CPU): rendering help pages as text (`base`: 8.2 s for 433 pages), reading the signatures (`base`: 1.4 s for 1,158) |
 
 The largest packages dominate the first sync (`stats` 1158 chunks ≈ 5 min, `utils` 591,
 `survival` 429). End-to-end tests pass in both client modes (`make test-e2e`, 55 s).
@@ -124,12 +125,17 @@ project apart (installed versions); the supervisor's decisions on methodology be
 
 ## M3 — Answers with a verification loop
 
-- [ ] A design document `docs/design/verification.md` (principles and levels of checks) before code
+- [x] A design document [`docs/design/verification.md`](design/verification.md) (levels of checks,
+      function signatures, measures) before code
+- [x] Function signatures at extraction: exported functions and their arguments in the installed
+      version, from the documentation (`NAMESPACE` + Usage), stored per generation in
+      `<name>_signatures`; `make signatures` compares them with the code: 0 of 5,496 exports differ
+      ([ADR 28](decisions.md#adr-28))
+- [ ] Hallucination measure in `rag compare`: unknown functions and arguments in the answers, with
+      vs without RAG — before the loop, so that the loop has a number to improve
+- [ ] Verification loop: syntax → calls → do they exist in the installed version → (later) grounded
+      in the context; a correction with the concrete error, at most N attempts
 - [ ] An API endpoint for questions (`POST /ask`); `rag ask` from the checkpoint as the CLI
-- [ ] A symbol table at extraction: exported functions and their arguments in the installed version
-- [ ] Verification: syntax → functions and arguments used (R parser) → do they exist in the installed
-      version → grounded in the context → optionally executed in a sandbox; a correction with the
-      concrete error, at most N attempts
 - [ ] MLflow Tracing: a trace of every question (retrieval, generation, verification)
 
 **Gain:** a working assistant; how many hallucinations verification catches; what it costs in time.

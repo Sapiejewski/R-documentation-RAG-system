@@ -1,7 +1,7 @@
 {
   "library": "/usr/lib/R/library",
   "origin": "host:my-laptop",
-  "extractor": 2,
+  "extractor": 3,
   "packages": [
     {
       "package": "compiler",

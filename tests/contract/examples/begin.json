@@ -1,5 +1,12 @@
 {
-  "installation": {"library": "/usr/lib/R/library", "package": "compiler", "version": "4.3.3", "built": "R 4.3.3; ; 2024-04-21 13:34:43 UTC; unix", "extractor": 2},
+  "installation": {"library": "/usr/lib/R/library", "package": "compiler", "version": "4.3.3", "built": "R 4.3.3; ; 2024-04-21 13:34:43 UTC; unix", "extractor": 3},
   "title": "The R Compiler Package",
-  "description": "Byte code compiler for R."
+  "description": "Byte code compiler for R.",
+  "exports": ["cmpfile", "cmpfun", "compile", "compilePKGS", "disassemble", "enableJIT", "getCompilerOption", "loadcmp", "setCompilerOptions"],
+  "signatures": [
+    {"name": "cmpfun", "arguments": ["f", "options"], "dots": false, "method_for": ""},
+    {"name": "compile", "arguments": ["e", "env", "options", "srcref"], "dots": false, "method_for": ""},
+    {"name": "disassemble", "arguments": ["code"], "dots": false, "method_for": ""},
+    {"name": "setCompilerOptions", "arguments": ["..."], "dots": true, "method_for": ""}
+  ]
 }

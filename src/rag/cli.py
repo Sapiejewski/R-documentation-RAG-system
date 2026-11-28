@@ -16,7 +16,7 @@ from rag.ingestion.indexing import Indexer
 from rag.retrieval.search import format_hit, search
 from rag.services.http import ServiceError
 from rag.services.ollama import OllamaEmbedder, OllamaLLM
-from rag.services.qdrant import QdrantPackageRegistry, QdrantStore
+from rag.services.qdrant import QdrantPackageRegistry, QdrantStore, signature_records
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,8 @@ def _store(settings: Settings) -> QdrantStore:
 
 def _indexer(settings: Settings) -> Indexer:
     registry = QdrantPackageRegistry(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
-    return Indexer(store=_store(settings), registry=registry, embedder=_embedder(settings))
+    signatures = signature_records(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
+    return Indexer(store=_store(settings), signatures=signatures, registry=registry, embedder=_embedder(settings))
 
 
 def cmd_serve(args, settings: Settings) -> int:

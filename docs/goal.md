@@ -42,6 +42,25 @@ The thesis has to show a **visible, measurable gain**. Every roadmap milestone e
 The strongest possible result: *a small local model with RAG answers questions about R at least
 as well as a model several times its size without RAG* — the same effect on an ordinary laptop.
 
+## Challenges to address
+
+Problems that the measures above depend on, found along the way.
+
+- **Which function does a bare call mean?** Answers call functions without their package
+  (`summarise(...)`, not `dplyr::summarise(...)`): all 171 calls in the first comparison were
+  bare. Checking an answer against the installed versions therefore has to resolve a call the way
+  R does:
+  - the packages the answer attaches (`library()`), the last one first, then R's default ones;
+  - masking (`filter()` is `dplyr::filter` after `library(dplyr)`, otherwise `stats::filter`);
+  - functions the answer defines itself.
+
+  It also has to tell apart a function that does not exist (a hallucination) from one that exists
+  but needs a `library()` call the answer left out. Without this the hallucination measure is not
+  trustworthy: it would either hide errors or report false ones. Design:
+  [design/verification.md](design/verification.md#resolving-a-bare-call).
+- **Dependencies in the index.** Most indexed packages are dependencies the user never installed
+  on purpose; they cost sync time and add noise to retrieval. See [roadmap.md](roadmap.md) (M5).
+
 ## Scope
 
 - In scope: the documentation of base R, the recommended packages, selected popular packages

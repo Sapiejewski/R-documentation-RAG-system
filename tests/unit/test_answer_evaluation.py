@@ -4,6 +4,8 @@ and the question set in eval/answers/."""
 import unittest
 from pathlib import Path
 
+import pytest
+
 from rag.evaluation.answers import compare, grade, load_answer_cases, mentions_in, summary, table, to_record
 from rag.generation.answer import Answer
 from rag.retrieval.vector_store import Hit
@@ -81,6 +83,25 @@ class CompareTest(unittest.TestCase):
         lines = table(self.results).splitlines()
         self.assertEqual(len(lines), 2 + 2)
         self.assertIn("| 1 | dplyr | `pick(` (1.1.0) | no | yes | #1 |", lines)
+
+
+class HallucinationMeasureTest(unittest.TestCase):
+    """What `compare` must report once answers are checked against the signatures (M3)."""
+
+    @pytest.mark.xfail(reason="OPEN (M3): compare reports a missing library() apart from hallucinations")
+    def test_a_missing_library_call_is_reported_apart_from_hallucinations(self):
+        # "mutate(df, y = 1)" without library(dplyr): the function exists, but the code would fail
+        # as is. It is its own number, not a hallucination (docs/design/verification.md).
+        s = summary(self.results_of("Use mutate(df, y = 1)."))
+        self.assertEqual((s["answers_with_hallucination"], s["answers_missing_library"]), (0.0, 1.0))
+
+    @pytest.mark.xfail(reason="OPEN (M3): compare reports unknown functions and arguments")
+    def test_an_unknown_function_is_a_hallucination(self):
+        s = summary(self.results_of("library(dplyr)\ninvoke(f, x)"))
+        self.assertEqual(s["answers_with_hallucination"], 1.0)
+
+    def results_of(self, text: str):
+        return compare([CASE], lambda question, use_rag: reply(text, "pick") if use_rag else reply(text))
 
 
 class QuestionSetTest(unittest.TestCase):

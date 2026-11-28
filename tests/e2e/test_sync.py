@@ -1,7 +1,7 @@
 """A user's story, end to end: install a package, sync, sync again, uninstall, sync, delete a
 whole library folder, sync -- in both modes of the R client (docs/setup.md):
 
-    host mode    your own R runs src/client/main.R          (skipped if the host R has no httr2)
+    host mode    your own R runs src/client/main.R          (needs R with httr2: make init)
     Docker mode  the same code in the r-extract container   (needs no R on the host)
 
 Everything is real: the R client reads real installed packages and talks over HTTP to a rag
@@ -9,7 +9,7 @@ API container, which embeds with Ollama and stores in Qdrant. To leave the user'
 the test starts its own rag container on a throwaway collection, and points the client at two
 throwaway libraries holding copies of small base R packages.
 
-Needs the running stack (`make up`) and base R packages to copy; skipped otherwise.
+Needs the running stack (`make up`); without it the tests fail and say so.
 """
 
 import os
@@ -25,10 +25,9 @@ from rag.config import Settings
 from rag.retrieval.search import search
 from rag.services.http import ServiceError, request_json
 from rag.services.ollama import OllamaEmbedder
-from rag.services.qdrant import QdrantStore
+from rag.services.qdrant import QdrantStore, signature_records
 
 REPO = Path(__file__).resolve().parents[2]
-HOST_R_LIBRARY = Path("/usr/lib/R/library")
 SYSTEM_PACKAGE, USER_PACKAGE = "compiler", "tcltk"  # small: about 10 and 40 chunks
 
 
@@ -40,11 +39,19 @@ def run(*command: str, env: dict | None = None) -> str:
     return result.stdout + result.stderr
 
 
-def host_r_has_httr2() -> bool:
+def host_r_library() -> Path:
+    """The base R library of the host's R (e.g. /usr/lib/R/library on Linux): both modes copy
+    small packages from it into the test's libraries."""
     if shutil.which("Rscript") is None:
-        return False
-    probe = subprocess.run(["Rscript", "-e", "library(httr2)"], capture_output=True, check=False)
-    return probe.returncode == 0
+        raise AssertionError("the test copies base R packages from the R on this computer, and there is none")
+    return Path(run("Rscript", "-e", "cat(.Library)").strip())
+
+
+def require_client_packages_on_host() -> None:
+    """Host mode runs the client in the host's R: it needs the client's R packages there."""
+    probe = subprocess.run(["Rscript", "-e", "library(httr2); library(jsonlite)"], capture_output=True, check=False)
+    if probe.returncode != 0:
+        raise AssertionError("host mode needs httr2 and jsonlite in the R on this computer: make init")
 
 
 class SyncStory:
@@ -56,9 +63,10 @@ class SyncStory:
         try:
             request_json("GET", f"http://localhost:{os.environ.get('RAG_HOST_PORT', '8000')}/health", timeout=3)
         except ServiceError:
-            raise unittest.SkipTest("the stack is not running: make up") from None
-        if not (HOST_R_LIBRARY / USER_PACKAGE).is_dir():
-            raise unittest.SkipTest(f"no base R packages to copy at {HOST_R_LIBRARY}")
+            raise AssertionError("the stack is not running: make up") from None
+        base_library = host_r_library()
+        if not (base_library / USER_PACKAGE).is_dir():
+            raise AssertionError(f"no {USER_PACKAGE} package to copy in {base_library}")
 
         # The test's own API: a throwaway collection, published on a free port of 127.0.0.1.
         cls.collection = f"e2e_{uuid.uuid4().hex[:8]}"
@@ -73,9 +81,10 @@ class SyncStory:
         cls.libraries = Path(tempfile.mkdtemp(prefix="e2e-libraries-"))
         cls.addClassCleanup(shutil.rmtree, cls.libraries)
         for library, package in (("system", SYSTEM_PACKAGE), ("user", USER_PACKAGE)):
-            shutil.copytree(HOST_R_LIBRARY / package, cls.libraries / library / package)
+            shutil.copytree(base_library / package, cls.libraries / library / package)
 
         cls.store = QdrantStore(cls.settings.qdrant_url, cls.collection, cls.settings.qdrant_api_key)
+        cls.signatures = signature_records(cls.settings.qdrant_url, cls.collection, cls.settings.qdrant_api_key)
 
     @classmethod
     def _wait_until_healthy(cls, timeout: float = 60.0) -> None:
@@ -90,7 +99,8 @@ class SyncStory:
     @classmethod
     def _remove_api_and_collection(cls) -> None:
         subprocess.run(["docker", "stop", cls.api], capture_output=True, check=False)
-        for name in (cls.collection, f"{cls.collection}_packages", f"{cls.collection}_libraries"):
+        for suffix in ("", "_packages", "_libraries", "_signatures"):
+            name = cls.collection + suffix
             request_json("DELETE", f"{cls.settings.qdrant_url}/collections/{name}")
 
     # How the R client sees the two libraries, and how it is run: set by the subclasses.
@@ -118,6 +128,9 @@ class SyncStory:
         )
         hits = search("create a Tk window widget", embedder=embedder, store=self.store, k=1)
         self.assertEqual(hits[0].payload["package"], USER_PACKAGE)
+        # ...and the functions it exports, with their arguments, read from its documentation.
+        cmpfun = self.signatures.find({"package": SYSTEM_PACKAGE, "active": True}, "name", ["cmpfun"])
+        self.assertEqual(cmpfun[0].payload["arguments"], ["f", "options"])
 
         # 2. Nothing changed: nothing is sent.
         output = self.sync()
@@ -129,6 +142,7 @@ class SyncStory:
         output = self.sync()
         self.assertIn(f"{self.user_library}: 0 packages | 0 to send, 0 unchanged, 1 removed", output)
         self.assertEqual(self.chunks(USER_PACKAGE), 0)
+        self.assertEqual(self.signatures.count({"package": USER_PACKAGE}), 0)
         self.assertGreater(self.chunks(SYSTEM_PACKAGE), 0)
 
         # 4. A whole library folder is gone (e.g. a deleted renv project): dropped from the index.
@@ -166,12 +180,12 @@ class DockerModeTest(SyncStory, unittest.TestCase):
         )  # fmt: skip
 
 
-@unittest.skipUnless(host_r_has_httr2(), "the host R has no httr2 (make init installs it)")
 class HostModeTest(SyncStory, unittest.TestCase):
     """`make sync`: the client in the R on this computer, with the libraries chosen by path."""
 
     @classmethod
     def setUpClass(cls):
+        require_client_packages_on_host()
         super().setUpClass()
         cls.system_library = str(cls.libraries.resolve() / "system")
         cls.user_library = str(cls.libraries.resolve() / "user")

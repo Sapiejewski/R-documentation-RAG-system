@@ -1,12 +1,12 @@
 """A real Qdrant for tests, started once per test run with testcontainers.
 
-Tests that use it are skipped (not failed) when Docker is not available. The image is the
-same as in docker-compose.yml, so tests run against the Qdrant version the project uses.
+Tests that use it fail with a clear message when Docker is not available (`make test` needs
+Docker anyway): a skipped test would hide that they did not run. The image is the same as in
+docker-compose.yml, so tests run against the Qdrant version the project uses.
 """
 
 import atexit
 import time
-import unittest
 import urllib.request
 import uuid
 
@@ -19,13 +19,13 @@ _url: str | None = None
 
 
 def qdrant_url() -> str:
-    """URL of the shared test Qdrant; raises unittest.SkipTest without Docker."""
+    """URL of the shared test Qdrant; fails the test without Docker."""
     global _container, _url
     if _url is None:
         try:
             _container = DockerContainer(IMAGE).with_exposed_ports(6333).start()
         except Exception as error:
-            raise unittest.SkipTest(f"Docker not available for a test Qdrant: {error}") from error
+            raise RuntimeError(f"Docker is needed for a test Qdrant (is it running?): {error}") from error
         atexit.register(_container.stop)
         _url = f"http://{_container.get_container_host_ip()}:{_container.get_exposed_port(6333)}"
         _wait_until_ready(_url)

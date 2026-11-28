@@ -86,7 +86,9 @@ def create_app(indexer: Indexer, collection: str, service_status: Callable[[], l
 
     @app.post("/packages/begin")
     def begin(request: BeginRequest) -> StoreReport:
-        return indexer.begin(request.installation, request.title, request.description)
+        return indexer.begin(
+            request.installation, request.title, request.description, request.exports, request.signatures
+        )
 
     @app.post("/packages/pages")
     def pages(request: PagesRequest) -> StoreReport:

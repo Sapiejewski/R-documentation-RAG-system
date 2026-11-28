@@ -2,7 +2,7 @@
 #
 # The service decides everything; R only answers its questions:
 #   1. POST /sync              here is what is installed      -> which packages to send
-#   2. POST /packages/begin    for each of them: its overview
+#   2. POST /packages/begin    for each of them: its overview, exports and function signatures
 #   3. POST /packages/pages    its help pages, batch_size at a time
 #   4. POST /packages/commit   done: switch searches to this version
 # A package that fails half-way is simply not committed: its previous version stays
@@ -46,8 +46,10 @@ send_package <- function(installation, lib, batch_size) {
   started <- Sys.time()
   pkg <- installation$package
   overview <- package_overview(pkg, lib)
+  functions <- package_signatures(pkg, lib)
   api_post("/packages/begin", list(
-    installation = installation, title = overview$title, description = overview$description
+    installation = installation, title = overview$title, description = overview$description,
+    exports = functions$exports, signatures = functions$signatures
   ))
 
   pages <- help_pages(pkg, lib)

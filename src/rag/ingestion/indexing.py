@@ -6,7 +6,7 @@ A sync of one R library is a short conversation with the R client:
                       answer which ones to send (new, reinstalled, or indexed in an old format).
                       The library itself is recorded as known (`libraries()`).
 2. `begin(...)`       per package to send: clear leftovers of an interrupted earlier attempt,
-                      store the package overview.
+                      store the package overview and its function signatures.
 3. `add_pages(...)`   the help pages, in batches.
 4. `commit(...)`      switch searches over to the new version and delete the old one.
 
@@ -16,6 +16,9 @@ that, since only it can see its folders.
 Each package version is stored as its own *generation* of points, inactive until `commit`.
 Search only sees active points, so it never mixes two versions, and an interrupted transfer
 leaves the previous version in place (the registry still names it, so the next sync asks again).
+
+The function signatures (what each package exports, with which arguments) go through the same
+steps in their own store: one generation per version, activated at commit, deleted with the package.
 
 Embeddings are the expensive step, so a chunk whose text was already embedded (same
 `content_hash`, e.g. an unchanged page of the previous version) reuses the stored vector.
@@ -31,7 +34,7 @@ from typing import Protocol
 from rag.ingestion.chunking import CHUNKER_VERSION, Chunk, chunk_description, chunk_topic
 from rag.ingestion.registry import PackageRegistry
 from rag.retrieval.vector_store import Point, VectorStore
-from rag.schemas import IndexedPackage, Installation, KnownLibrary, LibraryInfo, StoreReport, SyncPlan
+from rag.schemas import IndexedPackage, Installation, KnownLibrary, LibraryInfo, Signature, StoreReport, SyncPlan
 
 log = logging.getLogger(__name__)
 
@@ -52,12 +55,14 @@ class Indexer:
         self,
         *,
         store: VectorStore,
+        signatures: VectorStore,
         registry: PackageRegistry,
         embedder: Embedder,
         max_chars: int = 1500,
         batch_size: int = 50,
     ):
         self.store = store
+        self.signatures = signatures  # no vectors: points with the payload of _signature_points
         self.registry = registry
         self.embedder = embedder
         self.max_chars = max_chars
@@ -74,7 +79,8 @@ class Indexer:
 
         removed = sorted(indexed.keys() - installed.keys())
         for package in removed:
-            self.store.delete({"library": library, "package": package})
+            for store in (self.store, self.signatures):
+                store.delete({"library": library, "package": package})
             self.registry.remove(library, package)
 
         def is_current(inst: Installation) -> bool:
@@ -98,13 +104,27 @@ class Indexer:
     def forget(self, library: str) -> list[str]:
         """Drop a library and all its packages from the index. Returns the dropped packages."""
         packages = sorted(self.registry.indexed(library))
-        self.store.delete({"library": library})
+        for store in (self.store, self.signatures):
+            store.delete({"library": library})
         self.registry.forget_library(library)
         log.info("forgot library %s: %d packages removed", library, len(packages))
         return packages
 
-    def begin(self, inst: Installation, title: str, description: str) -> StoreReport:
-        self.store.delete({"library": inst.library, "package": inst.package, "active": False})
+    def begin(
+        self,
+        inst: Installation,
+        title: str,
+        description: str,
+        exports: Sequence[str] = (),
+        signatures: Sequence[Signature] = (),
+    ) -> StoreReport:
+        leftovers = {"library": inst.library, "package": inst.package, "active": False}
+        for store in (self.store, self.signatures):
+            store.delete(leftovers)
+        points = self._signature_points(inst, exports, signatures)
+        if points:
+            self.signatures.ensure_collection(0)
+            self.signatures.upsert(points)
         record = {"package": inst.package, "version": inst.version, "title": title, "description": description}
         return self._store(inst, chunk_description(record, self.max_chars))
 
@@ -118,13 +138,58 @@ class Indexer:
         package = {"library": inst.library, "package": inst.package}
         generation = self._generation(inst)
         # Activate the new version first, then delete the old one: searches see either version
-        # (for a moment both), never neither.
-        self.store.set_payload(package | {"generation": generation}, {"active": True})
-        self.store.delete(package, unless={"generation": generation})
+        # (for a moment both), never neither. The same for the signatures.
+        for store in (self.store, self.signatures):
+            store.set_payload(package | {"generation": generation}, {"active": True})
+            store.delete(package, unless={"generation": generation})
         chunks = self.store.count(package)
         self.registry.save(IndexedPackage(installation=inst, index_format=self.index_format, chunks=chunks))
-        log.info("committed %s/%s %s: %d chunks", inst.library, inst.package, inst.version, chunks)
+        log.info(
+            "committed %s/%s %s: %d chunks, %d signatures",
+            inst.library, inst.package, inst.version, chunks, self.signatures.count(package),
+        )  # fmt: skip
         return chunks
+
+    def _signature_points(
+        self, inst: Installation, exports: Sequence[str], signatures: Sequence[Signature]
+    ) -> list[Point]:
+        """One point per documented function or method, and one per exported name no page documents
+        (then `documented` is false: only its existence is known). `exported` tells `f` from `pkg:::f`."""
+        exported = set(exports)
+        records = {}
+        for s in signatures:
+            # A function documented on two pages (a generic and its methods' page) is kept once.
+            records.setdefault(
+                (s.name, s.method_for),
+                s.model_dump() | {"exported": not s.method_for and s.name in exported, "documented": True},
+            )
+        documented = {name for name, method_for in records if not method_for}
+        for name in sorted(exported - documented):
+            records[(name, "")] = {
+                "name": name,
+                "arguments": [],
+                "dots": False,
+                "method_for": "",
+                "exported": True,
+                "documented": False,
+            }
+
+        generation = self._generation(inst)
+        extra = {
+            "library": inst.library,
+            "package": inst.package,
+            "version": inst.version,
+            "generation": generation,
+            "active": False,
+        }
+        return [
+            Point(
+                id=str(uuid.uuid5(_NAMESPACE, f"{inst.library}/{generation}/signature/{name}/{method_for}")),
+                vector=[],
+                payload=record | extra,
+            )
+            for (name, method_for), record in records.items()
+        ]
 
     def _generation(self, inst: Installation) -> str:
         # A new reading code (extractor) is a new generation too: the old one stays searchable

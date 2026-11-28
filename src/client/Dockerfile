@@ -8,5 +8,10 @@ FROM rocker/r-ver:4.5.1
 # `make install`) gives the same versions on every build.
 RUN install2.r --error httr2 testthat
 
+# pkg-config: what `doctor` uses on Linux to see whether the system libraries for compiling httr2
+# are there, so the R tests check that for real (this image has no development files of libcurl
+# and OpenSSL -- its R packages are binaries -- which is the case the test checks).
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config && rm -rf /var/lib/apt/lists/*
+
 # The Docker library (volume r_docker_lib): packages installed with `make install`.
 RUN mkdir -p /libraries/docker

@@ -1,7 +1,8 @@
-"""Sample data as the R client sends it: an installation, its overview and help pages
-(rendered the way tools::Rd2txt renders them; shaped like rag.schemas.HelpPage)."""
+"""Sample data as the R client sends it: an installation, its overview, exports and function
+signatures, and help pages (rendered the way tools::Rd2txt renders them; shaped like
+rag.schemas.HelpPage)."""
 
-from rag.schemas import Installation
+from rag.schemas import Installation, Signature
 
 STR_PAD_TEXT = """\
 str_pad                package:stringr                R Documentation
@@ -159,6 +160,18 @@ PAGES = [
 ]
 
 
+# What package_signatures() in src/client/extract.R reads for these pages: str_c is exported but
+# has no Usage here (only its existence is known); print.stringr_view is an S3 method.
+EXPORTS = ["str_c", "str_detect", "str_pad", "str_squish", "str_trim"]
+SIGNATURES = [
+    Signature(name="str_pad", arguments=["string", "width", "side", "pad", "use_width"], dots=False),
+    Signature(name="str_trim", arguments=["string", "side"], dots=False),
+    Signature(name="str_squish", arguments=["string"], dots=False),
+    Signature(name="str_detect", arguments=["string", "pattern", "negate"], dots=False),
+    Signature(name="print", arguments=["x", "..."], dots=True, method_for="stringr_view"),
+]
+
+
 def manifest(*installations: Installation, library: str = "user", origin: str = "host:test") -> dict:
     """The body of POST /sync: what the R client lists for one library."""
     return {
@@ -173,7 +186,12 @@ def send_package(client, inst: Installation = STRINGR, pages: list[dict] = PAGES
     """What the R client does over HTTP (client: a FastAPI TestClient) for one package the plan
     asked for: begin, pages in batches of the plan's batch_size, commit. Returns the commit answer."""
     installation = inst.model_dump()
-    client.post("/packages/begin", json={"installation": installation} | OVERVIEW).raise_for_status()
+    begin = (
+        {"installation": installation}
+        | OVERVIEW
+        | {"exports": EXPORTS, "signatures": [s.model_dump() for s in SIGNATURES]}
+    )
+    client.post("/packages/begin", json=begin).raise_for_status()
     batch_size = client.post("/sync", json=manifest(inst, library=inst.library)).json()["batch_size"]
     for start in range(0, len(pages), batch_size):
         batch = pages[start : start + batch_size]
@@ -185,6 +203,6 @@ def send_package(client, inst: Installation = STRINGR, pages: list[dict] = PAGES
 
 def sync_package(indexer, inst: Installation = STRINGR, pages: list[dict] = PAGES, overview: dict = OVERVIEW) -> int:
     """What the R client does for one package the plan asked for. Returns the committed chunk count."""
-    indexer.begin(inst, overview["title"], overview["description"])
+    indexer.begin(inst, overview["title"], overview["description"], EXPORTS, SIGNATURES)
     indexer.add_pages(inst, pages)
     return indexer.commit(inst)

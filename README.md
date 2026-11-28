@@ -86,6 +86,7 @@ by the next `sync`. `make help` lists every target; each is one or two plain com
 make test       # unit + integration + contract tests, Python and R (needs Docker)
 make test-unit  # only the fast logic tests, no Docker
 make test-e2e   # the whole stack: R -> API -> Ollama -> Qdrant (after make up; ~30 s)
+make signatures # do the function signatures read from the docs match the code?
 make lint       # ruff
 make format     # automatic fixes
 ```
@@ -102,6 +103,7 @@ sides against shared example requests) and `e2e/`.
 - [Roadmap](docs/roadmap.md): milestones, measured results, what comes next
 - [Decision log](docs/decisions.md): architecture decision records
 - [Demo](docs/demo.md): the script of the checkpoint demo and the open questions
+- [Design: verifying answers](docs/design/verification.md): function signatures, the hallucination measure
 
 ## Layout
 

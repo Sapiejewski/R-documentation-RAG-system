@@ -34,6 +34,11 @@ dev = [
 [tool.pytest.ini_options]
 # `pytest` alone runs every level except e2e (slow, needs the running stack: make test-e2e).
 testpaths = ["tests/unit", "tests/integration", "tests/contract"]
+# Nothing is skipped. A test of something not built yet is marked xfail with the reason; -rx lists
+# them at the end of every run (what is still open), and xfail_strict makes one that starts
+# passing an error, so its mark is removed once the feature exists.
+addopts = "-rx"
+xfail_strict = true
 
 [tool.ruff]
 line-length = 120

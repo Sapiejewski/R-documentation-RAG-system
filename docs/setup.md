@@ -232,7 +232,7 @@ reports in `GET /health` (Qdrant, Ollama, pulled models) — the same report the
 - The API answers `422` — the client sent invalid data; the answer names the field (`loc`).
 - `Model ... may be missing` — `make up` pulls the models again.
 - `vector size` while indexing — the embedding model was changed; delete the collection and its
-  registry (`r_docs`, `r_docs_packages`, `r_docs_libraries`:
+  registry (`r_docs`, `r_docs_packages`, `r_docs_libraries`, `r_docs_signatures`:
   `curl -X DELETE http://localhost:6333/collections/<name>`) or set another `QDRANT_COLLECTION`.
 - `make down` stops the services and keeps the data in the volumes; `docker compose down -v` deletes it.
 
@@ -241,10 +241,12 @@ reports in `GET /health` (Qdrant, Ollama, pulled models) — the same report the
 | Part | Test | Where |
 |---|---|---|
 | checks, questions, fixes, choice of libraries, writing `.env` | unit (R) | `tests/unit/r/test-setup.R`, `test-config.R` |
+| function signatures from the docs; their divergence from the code | unit (R), on a fixture package and on httr2 | `tests/unit/r/test-signatures.R`, `tests/fixtures/r/sigpkg/` |
 | `GET /health` with the service status | contract + integration | `tests/contract/test_api.py`, `tests/integration/test_status.py` |
 | tidying libraries (gone folder, other origin, not chosen) | contract (R) + unit (Python) | `tests/contract/r/test-api.R`, `tests/unit/test_indexing.py` |
 | sync in Docker mode (with removing a package and a whole library) | e2e | `tests/e2e/test_sync.py` (`DockerModeTest`) |
-| sync in host mode | e2e, skipped without httr2 on the host | `tests/e2e/test_sync.py` (`HostModeTest`) |
+| sync in host mode | e2e (fails, saying so, without httr2 and jsonlite on the host) | `tests/e2e/test_sync.py` (`HostModeTest`) |
+| what is not built yet | `xfail` tests with the reason, listed at the end of every `make test` | e.g. `tests/unit/test_call_resolution.py` |
 | `init.sh` without R | by hand (Linux) | PATH without `Rscript`: install offered, declined → instructions |
 | `init.ps1` | **not tested yet** | to do on Windows (roadmap) |
 | macOS | **not tested yet** | to do (roadmap) |

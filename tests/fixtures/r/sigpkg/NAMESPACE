@@ -1,0 +1,3 @@
+export(pad, pad_both, "label<-", hidden_helper, documented_less, documented_more, undocumented)
+exportPattern("^fmt_")
+S3method(print, padded)

@@ -7,12 +7,13 @@
 #   Rscript src/client/main.R sync       index new and changed packages of the chosen libraries
 #   Rscript src/client/main.R forget <folder>    drop a library and all its packages from the index
 #   Rscript src/client/main.R install <pkg>...   Docker mode only: install into the Docker library
+#   Rscript src/client/main.R signatures  how far the signatures read from the docs are from the code
 #
 # The flow on Linux, macOS and Windows: docs/setup.md.
 
 script <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
 client_dir <- dirname(normalizePath(script))
-for (file in c("config.R", "extract.R", "api.R", "setup.R")) source(file.path(client_dir, file))
+for (file in c("config.R", "extract.R", "api.R", "setup.R", "divergence.R")) source(file.path(client_dir, file))
 
 # Work from the repository root, where .env and docker-compose.yml are.
 setwd(dirname(dirname(client_dir)))
@@ -33,5 +34,6 @@ switch(command,
     message(lib, ": removed from the index (", length(forget_library(lib)), " packages)")
   },
   install = install_packages(args[-1]),
-  stop("usage: main.R init | doctor | sync | forget <folder> | install <package>...")
+  signatures = divergence_report(selected_libraries()),
+  stop("usage: main.R init | doctor | sync | forget <folder> | install <package>... | signatures")
 )

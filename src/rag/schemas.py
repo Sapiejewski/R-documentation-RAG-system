@@ -17,6 +17,8 @@ Strings = Annotated[list[str], BeforeValidator(lambda value: [value] if isinstan
 
 # Upper bound on one request, so a client bug cannot send a whole library in one body.
 MAX_PAGES_PER_REQUEST = 500
+# Every function signature of a package is sent at once; base R has about 1,500.
+MAX_SIGNATURES_PER_PACKAGE = 20_000
 
 
 class Schema(BaseModel):
@@ -106,12 +108,27 @@ class SyncRequest(Schema):
         ]
 
 
+class Signature(Schema):
+    """One function as its help page documents it (the Usage section, read by the R client):
+    the names of its arguments, and whether it takes `...` (then any named argument is allowed).
+    `method_for`: "" for a function; for an S3 method of `name`, the class it is for (e.g.
+    print for "factor"). Used to check calls in answers (docs/design/verification.md)."""
+
+    name: NonEmpty
+    arguments: Strings = []
+    dots: bool
+    method_for: str = ""
+
+
 class BeginRequest(Schema):
-    """`POST /packages/begin`: start sending one package, with its overview."""
+    """`POST /packages/begin`: start sending one package: its overview, the names it exports, and
+    the signatures of every function its help pages document."""
 
     installation: Installation
     title: str
     description: str
+    exports: Strings
+    signatures: list[Signature] = Field(max_length=MAX_SIGNATURES_PER_PACKAGE)
 
 
 class HelpPage(Schema):

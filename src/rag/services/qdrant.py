@@ -1,9 +1,11 @@
 """Qdrant vector database over its REST API.
 
-`<name>` holds the chunks with their vectors (`QdrantStore`, a `VectorStore`). The registry
-(`QdrantPackageRegistry`) has two small collections without vectors: `<name>_packages`, one point
-per indexed package, and `<name>_libraries`, one point per known library. Keeping all of it in
-Qdrant means the record of what is indexed cannot drift from the index itself.
+`<name>` holds the chunks with their vectors (`QdrantStore`, a `VectorStore`). `<name>_signatures`
+holds the function signatures of the indexed packages, without vectors (`QdrantRecords`), stored
+by generation like the chunks. The registry (`QdrantPackageRegistry`) has two small collections
+without vectors: `<name>_packages`, one point per indexed package, and `<name>_libraries`, one
+point per known library. Keeping all of it in Qdrant means the record of what is indexed cannot
+drift from the index itself.
 """
 
 import uuid
@@ -110,6 +112,39 @@ class QdrantStore(_Collection):
             return 0
         body = {"exact": True, "filter": _filter(where)}
         return int(self._call("POST", "/points/count", body)["result"]["count"])
+
+
+class QdrantRecords(QdrantStore):
+    """Points without vectors that go through a sync like the chunks -- stored as an inactive
+    generation, activated at commit, deleted with their package -- so the same operations
+    (`VectorStore`) serve them. Only `search` makes no sense here. Used for the function signatures."""
+
+    def __init__(self, base_url: str, collection: str, keyword_fields: Sequence[str], api_key: str = ""):
+        super().__init__(base_url, collection, api_key)
+        self.keyword_fields = tuple(keyword_fields)
+
+    def ensure_collection(self, dim: int = 0) -> None:
+        if self.exists():
+            return
+        self._call("PUT", "", {"vectors": {}})
+        for name in self.keyword_fields:
+            self._call("PUT", "/index?wait=true", {"field_name": name, "field_schema": "keyword"})
+        self._call("PUT", "/index?wait=true", {"field_name": "active", "field_schema": "bool"})
+
+    def upsert(self, points: Sequence[Point]) -> None:
+        # A point of a vectorless collection has the vector {}, not an empty list.
+        for start in range(0, len(points), _BATCH):
+            batch = points[start : start + _BATCH]
+            self._call(
+                "PUT",
+                "/points?wait=true",
+                {"points": [{"id": p.id, "vector": {}, "payload": p.payload} for p in batch]},
+            )
+
+
+def signature_records(base_url: str, collection: str, api_key: str = "") -> QdrantRecords:
+    """The collection of function signatures that belongs to the chunk collection `collection`."""
+    return QdrantRecords(base_url, f"{collection}_signatures", ("library", "package", "generation", "name"), api_key)
 
 
 class QdrantPackageRegistry(_Collection):

@@ -1,0 +1,9 @@
+Package: sigpkg
+Version: 0.1.0
+Title: Every Tricky Case of Reading Function Signatures
+Description: A test fixture for the R client (tests/unit/r/test-signatures.R): S3 methods, a
+    replacement function, a dataset, several functions on one page, an internal page, an export
+    pattern, and two functions whose documentation differs from their code on purpose.
+License: MIT
+Encoding: UTF-8
+LazyData: true

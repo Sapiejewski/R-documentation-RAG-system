@@ -19,9 +19,9 @@ from rag.retrieval.search import search
 from rag.retrieval.vector_store import Point
 from rag.schemas import IndexedPackage, KnownLibrary
 from rag.services.http import ServiceError
-from rag.services.qdrant import QdrantPackageRegistry, QdrantStore
+from rag.services.qdrant import QdrantPackageRegistry, QdrantStore, signature_records
 from tests.fakes import DIM, FakeEmbedder, FakeOllama, embed_text
-from tests.fixtures import OVERVIEW, PAGES, STRINGR, manifest, send_package, sync_package
+from tests.fixtures import EXPORTS, OVERVIEW, PAGES, SIGNATURES, STRINGR, manifest, send_package, sync_package
 from tests.qdrant import empty, fresh_collection, qdrant_url, shared_collection
 
 
@@ -32,9 +32,10 @@ class QdrantTestCase(unittest.TestCase):
         cls.collection = shared_collection(DIM)
         cls.store = QdrantStore(cls.url, cls.collection)
         cls.registry = QdrantPackageRegistry(cls.url, cls.collection)
+        cls.signatures = signature_records(cls.url, cls.collection)
 
     def setUp(self):
-        empty(self.store, self.registry, self.registry.known_libraries)
+        empty(self.store, self.signatures, self.registry, self.registry.known_libraries)
 
 
 class QdrantStoreTest(QdrantTestCase):
@@ -113,7 +114,7 @@ class QdrantRegistryTest(QdrantTestCase):
 class SyncOverQdrantTest(QdrantTestCase):
     def test_sync_upgrade_and_remove(self):
         embedder = FakeEmbedder()
-        indexer = Indexer(store=self.store, registry=self.registry, embedder=embedder)
+        indexer = Indexer(store=self.store, signatures=self.signatures, registry=self.registry, embedder=embedder)
 
         self.assertEqual(indexer.plan("user", [STRINGR]).send, ["stringr"])
         chunks = sync_package(indexer)
@@ -130,6 +131,46 @@ class SyncOverQdrantTest(QdrantTestCase):
 
         self.assertEqual(indexer.plan("user", []).removed, ["stringr"])
         self.assertEqual(self.store.count(), 0)
+
+
+class SignaturesOverQdrantTest(QdrantTestCase):
+    """The function signatures go through a sync like the chunks: a generation per version,
+    invisible until commit, replaced by the next version, deleted with the package."""
+
+    def active(self, **where) -> dict[str, dict]:
+        points = self.signatures.find({"active": True} | where, "package", ["stringr"])
+        return {f"{p.payload['name']}/{p.payload['method_for']}": p.payload for p in points}
+
+    def test_stored_at_begin_visible_at_commit(self):
+        indexer = Indexer(store=self.store, signatures=self.signatures, registry=self.registry, embedder=FakeEmbedder())
+        indexer.plan("user", [STRINGR])
+        indexer.begin(STRINGR, OVERVIEW["title"], OVERVIEW["description"], EXPORTS, SIGNATURES)
+        self.assertEqual(self.active(), {})  # not before commit
+        indexer.add_pages(STRINGR, PAGES)
+        indexer.commit(STRINGR)
+
+        active = self.active()
+        self.assertEqual(active["str_pad/"]["arguments"], ["string", "width", "side", "pad", "use_width"])
+        self.assertTrue(active["str_pad/"]["exported"] and active["str_pad/"]["documented"])
+        self.assertEqual((active["str_c/"]["documented"], active["str_c/"]["arguments"]), (False, []))
+        self.assertFalse(active["print/stringr_view"]["exported"])  # a method, called through print()
+        self.assertEqual(active["str_pad/"]["version"], STRINGR.version)
+
+    def test_a_new_version_replaces_the_signatures_and_removal_deletes_them(self):
+        indexer = Indexer(store=self.store, signatures=self.signatures, registry=self.registry, embedder=FakeEmbedder())
+        sync_package(indexer)
+        upgraded = STRINGR.model_copy(update={"version": "1.6.0", "built": "R 4.5.1; ; 2025-07-01 12:00:00 UTC; unix"})
+        new_pad = SIGNATURES[0].model_copy(update={"arguments": ["string", "width", "side", "pad"]})
+        indexer.begin(upgraded, OVERVIEW["title"], OVERVIEW["description"], ["str_pad"], [new_pad])
+        indexer.add_pages(upgraded, PAGES)
+        indexer.commit(upgraded)
+
+        self.assertEqual(list(self.active()), ["str_pad/"])  # the old version's signatures are gone
+        self.assertEqual(self.active()["str_pad/"]["arguments"], ["string", "width", "side", "pad"])
+        self.assertEqual(self.signatures.count(), 1)
+
+        indexer.plan("user", [])
+        self.assertEqual(self.signatures.count(), 0)
 
 
 class CliOverQdrantTest(QdrantTestCase):
@@ -155,7 +196,9 @@ class CliOverQdrantTest(QdrantTestCase):
         self.assertIn("0 active chunks", out)
 
     def test_inspect_and_stats_read_the_index(self):
-        sync_package(Indexer(store=self.store, registry=self.registry, embedder=FakeEmbedder()))
+        sync_package(
+            Indexer(store=self.store, signatures=self.signatures, registry=self.registry, embedder=FakeEmbedder())
+        )
         code, out = self.run_cli("inspect", "stringr", "str_squish")  # found through its alias
         self.assertEqual(code, 0)
         self.assertIn("stringr::str_trim", out)
@@ -163,7 +206,9 @@ class CliOverQdrantTest(QdrantTestCase):
         self.assertIn("active chunks", self.run_cli("stats", "--package", "stringr")[1])
 
     def test_ask_with_and_without_rag(self):
-        sync_package(Indexer(store=self.store, registry=self.registry, embedder=FakeEmbedder()))
+        sync_package(
+            Indexer(store=self.store, signatures=self.signatures, registry=self.registry, embedder=FakeEmbedder())
+        )
 
         code, out = self.run_cli("ask", "pad a string with zeros", "-k", "2")
         self.assertEqual(code, 0)
@@ -182,7 +227,9 @@ class ApiOnQdrantTest(QdrantTestCase):
 
     def test_sync_through_the_api(self):
         embedder = FakeEmbedder()
-        indexer = Indexer(store=self.store, registry=self.registry, embedder=embedder, batch_size=2)
+        indexer = Indexer(
+            store=self.store, signatures=self.signatures, registry=self.registry, embedder=embedder, batch_size=2
+        )
         client = TestClient(create_app(indexer, self.collection))
 
         self.assertEqual(client.post("/sync", json=manifest(STRINGR)).json()["send"], ["stringr"])

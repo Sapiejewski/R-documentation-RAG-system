@@ -25,7 +25,9 @@ class RecordingLLM:
 class AnswerTest(unittest.TestCase):
     def setUp(self):
         self.store, self.embedder, self.llm = MemoryStore(), FakeEmbedder(), RecordingLLM()
-        sync_package(Indexer(store=self.store, registry=MemoryRegistry(), embedder=self.embedder))
+        sync_package(
+            Indexer(store=self.store, signatures=MemoryStore(), registry=MemoryRegistry(), embedder=self.embedder)
+        )
 
     def ask(self, question: str, **options):
         return answer(question, llm=self.llm, embedder=self.embedder, store=self.store, **options)
