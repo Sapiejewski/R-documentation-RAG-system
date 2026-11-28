@@ -85,7 +85,7 @@ answers?), then agree with the supervisor on the direction (methodology of M4, s
 - [x] 15 questions where the package version matters (`eval/answers/versions.json`) and `make compare`:
       a with/without-RAG table, every answer saved in `results/` ([ADR 27](decisions.md#adr-27))
 - [x] The first run of `make compare`: the numbers, and a read through the answers (below)
-- [ ] `docs/demo.md`: the demo script, preparation (warming up the models), questions for the supervisor
+- [x] [`docs/demo.md`](demo.md): the demo script, preparation (warming up the models), questions for the supervisor
 
 First run (qwen3:1.7b on CPU, k = 5, deterministic; `results/compare-versions-20261115-130658Z.json`):
 

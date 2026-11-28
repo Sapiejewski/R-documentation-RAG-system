@@ -101,6 +101,7 @@ sides against shared example requests) and `e2e/`.
 - [Setup and operations](docs/setup.md): the flow on Linux, macOS and Windows, configuration, CPU/GPU, troubleshooting
 - [Roadmap](docs/roadmap.md): milestones, measured results, what comes next
 - [Decision log](docs/decisions.md): architecture decision records
+- [Demo](docs/demo.md): the script of the checkpoint demo and the open questions
 
 ## Layout
 
