@@ -149,6 +149,27 @@ hardware, less memory, faster).
 
 - [ ] Chosen from the M4 results: hybrid with BM25, a reranker, other chunking, other embeddings
 - [ ] Every improvement as a before/after experiment
+- [ ] **Dependencies in the index.** `install.packages("dplyr")` also installs its dependencies
+      (tibble, vctrs, rlang, pillar, …), and today every package in a library is indexed. Most
+      indexed packages are such dependencies: 8 of the 11 in the Docker library, 12 of the 14 in
+      the personal library used for the host-mode measurements. This costs:
+      - first-sync time, since embedding is almost all of it;
+      - index size;
+      - noise in retrieval: a data.table question about `fcase()` retrieved `vctrs::vec_if_else`.
+
+      R does not record which packages were installed on purpose, so it has to be inferred. And
+      some dependencies are used directly (`tibble()`, `rlang::abort()`).
+
+      Proposed solution: **leaves first**. A leaf is a package that no other installed package
+      depends on, which approximates "installed on purpose".
+      - The R client adds each package's `Depends`/`Imports` (from `DESCRIPTION`) to the manifest.
+        The service computes the leaves (the decision stays in Python).
+      - Two variants: index only the leaves, or index everything but sync the leaves first and
+        rank dependencies lower in retrieval.
+      - Measure before choosing: full index vs leaves only, on hit@k, `make compare`, sync time and
+        chunk count. Keep the full index if it is not worse.
+
+      This needs no M4 results and can be done earlier, with the current question sets.
 
 **Gain:** the gain in hit@k / answer correctness per improvement, with its cost (time, memory).
 
