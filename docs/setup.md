@@ -272,6 +272,7 @@ reports in `GET /health` (Qdrant, Ollama, pulled models) — the same report the
 |---|---|---|
 | checks, questions, fixes, choice of libraries, writing `.env` | unit (R) | `tests/unit/r/test-setup.R`, `test-config.R` |
 | function signatures from the docs; their divergence from the code | unit (R), on a fixture package and on httr2 | `tests/unit/r/test-signatures.R`, `tests/fixtures/r/sigpkg/` |
+| reproducible answers from the real model (the problem, and the fix of ADR 31) | e2e, ~5 min | `tests/e2e/test_reproducibility.py` |
 | resolving calls in answers; hallucinated functions and arguments | unit | `tests/unit/test_call_resolution.py`, `tests/unit/test_verification.py` |
 | signatures stored per generation | unit + integration + e2e | `tests/unit/test_indexing.py`, `tests/integration/test_qdrant.py`, `tests/e2e/test_sync.py` |
 | `GET /health` with the service status | contract + integration | `tests/contract/test_api.py`, `tests/integration/test_status.py` |

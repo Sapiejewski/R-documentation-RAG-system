@@ -195,11 +195,34 @@ New columns in `rag compare`, with and without RAG:
 
 The hallucination measure is the one missing from [goal.md](../goal.md#measures-of-gain).
 
-## Then: the correction loop
+## The correction loop
 
-When levels 1–3 find a problem, the model gets its answer back with the problems listed as above,
-and answers again. At most N = 2 corrections. What the loop gains, and what it costs in time, is
-measured with the same `compare`. The correction is shown to the user (ADR 10).
+`rag/verification/loop.py`, [ADR 30](../decisions.md#adr-30):
+
+- **When it runs:** levels 1–3 found a problem.
+- **What the model gets:** the same prompt as before, its own answer, and the problems as `check`
+  words them. An unknown function comes with the closest names that exist (`str_case_equal()` →
+  "similar functions that exist: `str_equal()`"). An unknown argument comes with the function's
+  arguments.
+- **The loop:** the model answers again, at most 2 corrections.
+- **Which answer is kept:** the attempt with the fewest problems. A correction replaces the answer
+  only if it is better.
+- **What the user sees:** what was corrected and what is left (`rag ask --verify`, ADR 10).
+
+**Measuring it:** `rag compare` has four modes, without/with RAG × without/with verification.
+- A verified mode starts from the same first answer as its unverified one, so the two differ only
+  by the corrections.
+- The cost (corrections per answer, seconds per answer) is part of the result.
+
+**A first example** (without RAG): "how do I test whether two strings are equal, ignoring case?"
+1. The first answer used `str_case_equal()`, which does not exist.
+2. A message saying only "does not exist" made the model try another invented name
+   (`str_compare()`).
+3. With the closest existing names added to the message, one correction gave `str_equal()`, with
+   no problem left.
+4. Its example still claims `str_equal("Hello", "HELLO")` is `TRUE`, which needs
+   `ignore_case = TRUE`. The names are real now, the meaning is not: what only running the code
+   (M4) can catch.
 
 ## Tests
 

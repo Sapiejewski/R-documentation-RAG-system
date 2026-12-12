@@ -71,8 +71,9 @@ make sync-docker                # index the Docker library
 make search q="pad a string with zeros"                      # the closest help-page chunks
 uv run rag ask "What does dplyr's reframe() do?"             # answer from the documentation, with sources
 uv run rag ask "What does dplyr's reframe() do?" --no-rag    # the same model without the documentation
+uv run rag ask "What does dplyr's reframe() do?" --verify    # its code checked, and corrected by the model
 make evaluate PKG=stringr                                    # retrieval quality: hit@k, MRR
-make compare                                                 # answers with vs without RAG on 15 questions
+make compare                                                 # 15 questions: without/with RAG × without/with verification
 make forget LIB="/path/to/library"                           # drop a library from the index
 make logs                                                    # the API log; endpoints at http://localhost:8000/docs
 ```
@@ -85,7 +86,7 @@ by the next `sync`. `make help` lists every target; each is one or two plain com
 ```bash
 make test       # unit + integration + contract tests, Python and R (needs Docker)
 make test-unit  # only the fast logic tests, no Docker
-make test-e2e   # the whole stack: R -> API -> Ollama -> Qdrant (after make up; ~30 s)
+make test-e2e   # the whole stack (R -> API -> Ollama -> Qdrant) and reproducible answers (after make up; ~5 min on CPU)
 make signatures # do the function signatures read from the docs match the code?
 make lint       # ruff
 make format     # automatic fixes

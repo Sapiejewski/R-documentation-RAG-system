@@ -32,9 +32,11 @@ the order they were made; a decision is never deleted — when a later one repla
 | 24 | [Disappearing libraries: the client decides, only about its own](#adr-24) | Accepted |
 | 25 | [`rag ask`: with and without RAG differ only in the prompt](#adr-25) | Accepted |
 | 26 | [The version of the R reading code is part of the installation](#adr-26) | Accepted |
-| 27 | [First answer comparison: version-dependent questions, graded by required code](#adr-27) | Accepted |
+| 27 | [First answer comparison: version-dependent questions, graded by required code](#adr-27) | Accepted; reproducibility completed by 31 |
 | 28 | [Function signatures from the documentation, checked against the code](#adr-28) | Accepted |
 | 29 | [Checking the code of answers: tree-sitter, resolved as R resolves calls](#adr-29) | Accepted |
+| 30 | [The verification loop, and four modes to measure it](#adr-30) | Accepted |
+| 31 | [Reproducible runs: every answer computed from scratch](#adr-31) | Accepted |
 
 ---
 
@@ -519,3 +521,124 @@ to be decided first.
 - Regular expressions: miss nesting, strings, comments and definitions.
 - R in the service's container: a second runtime only for parsing.
 - Asking the R client to parse: answers are checked in the service.
+
+<a id="adr-30"></a>
+## 30. The verification loop, and four modes to measure it
+
+*2026-12 · Accepted; details in [design/verification.md](design/verification.md#the-correction-loop)*
+
+**Context.** The check of [ADR 29](#adr-29) finds hallucinated functions and arguments, missing
+`library()` calls and code that does not parse, but the user still gets the faulty answer.
+**Decision.**
+- **The loop:** when the check finds a problem, the model gets the same prompt, its own answer and
+  the problems, and answers again. At most 2 corrections.
+- **The message says what exists instead:**
+  - for an unknown argument, the function's arguments;
+  - for an unknown function, the closest existing names (`difflib` from the standard library).
+- **Which answer is kept:** the attempt with the fewest problems, the earliest of equals. A
+  correction never makes the answer worse.
+- **Measured in four modes:** without/with RAG × without/with verification. A verified mode starts
+  from the same first answer as its unverified one, so the two differ only by the corrections. The
+  cost (corrections and seconds per answer) is recorded.
+- **What the fourth mode asks:** without RAG but with verification. Can checking against the
+  installed signatures replace the documentation in the prompt, which is cheaper? Or is the
+  documentation needed?
+
+**Consequences.**
+- First example, without RAG: with a bare "does not exist", the model replaced one invented
+  function (`str_case_equal()`) with another (`str_compare()`). With the closest existing names,
+  one correction gave the real `str_equal()`.
+- What the loop cannot fix is meaning (the right function used wrongly); that needs running the
+  code (M4).
+- The first run with four modes (`results/compare-versions-20261212-075939Z.json`, before
+  [ADR 31](#adr-31)):
+
+  | Mode | Correct | Hallucinating | Missing `library()` | Seconds per answer |
+  |---|---|---|---|---|
+  | without RAG | 0% | 27% | 20% | 8.4 |
+  | with RAG | 67% | 0% | 60% | 10.5 |
+  | without RAG + verification | 0% | 7% | 7% | 16.5 |
+  | with RAG + verification | 67% | 0% | 33% | 27.4 |
+
+  - Verification removed most hallucinations even without the documentation: `join()`,
+    `str_case_equal()`, and httr's `POST()`/`status_code()` became real httr2 functions.
+  - It does not make an answer correct, because the required function is still unknown to the model.
+  - Two fixes followed from what it did not correct:
+    - similar names are now looked for also in R's default packages, as R searches them
+      (`any_duplicated()` -> base's `anyDuplicated()`);
+    - a missing `library()` is now worded as what to do ("Add `library(dplyr)` at the start of the
+      code"). Five answers with RAG had kept ignoring the descriptive wording.
+- After both fixes, in a reproducible run (`results/compare-versions-20261212-082316Z.json`), the
+  missing `library()` calls with RAG went from 47% to 0%. Seconds per answer with RAG +
+  verification fell from 27.4 to 16.4, because fewer corrections were needed and they worked.
+
+**Alternatives.**
+- More corrections: each costs a full generation, and the example shows the gain comes from what
+  the message says, not from the number of attempts.
+- Keeping the last attempt: it can be worse than an earlier one.
+
+<a id="adr-31"></a>
+## 31. Reproducible runs: every answer computed from scratch
+
+*2026-12 · Accepted*
+
+**Context.** [ADR 27](#adr-27) made generation deterministic (temperature 0, a fixed seed), and two
+runs two weeks apart gave identical answers. A third run, with the verification loop, gave
+different first answers for 29 of 30 questions. The model, its weights, the prompts and the
+retrieved sources were all unchanged.
+
+The cause, found by experiment: Ollama keeps the beginning of the previous prompt and does not
+compute it again. A prompt that starts like the one before is computed differently, and rounding
+differences change the answer:
+
+| Right before the prompt | Same answer as the reference? |
+|---|---|
+| an unrelated prompt | yes |
+| the same prompt | no |
+| a prompt with the same beginning (the same instructions) | no |
+
+The first two runs had the same history of requests. The third one had corrections, whose
+prompts begin like the question, and a few manual questions before it. Ollama has no option to
+turn this off: `cache_prompt` is rejected as an invalid option.
+
+**Decision.** A reproducible run (`OllamaLLM(..., reproducible=True)`, used by `rag compare`) first
+sends a short prompt that shares nothing with ours ("Reply with one word: ok.", one token). Every
+answer is then computed from scratch. Checked: after this reset, the answer was identical whatever
+came before it. `rag ask` does not do this, since it is not a measurement.
+
+**Checked by a test** (`tests/e2e/test_reproducibility.py`, real model, about 4 minutes on a CPU):
+- without the reset, the same prompt right after itself gets another answer. This shows the
+  problem is real, so the test of the fix is not empty; if it ever stops failing, the reset may
+  have become unnecessary;
+- with the reset, the answer is the same right after itself and after a prompt with the same
+  beginning;
+- with the reset, the same questions in the opposite order get the same answers;
+- a freshly loaded model gives the same answer after different histories of requests.
+
+**Second step, from the next runs.** With the reset, two runs on the same day still differed in 3 of
+15 first answers. Repeating those questions gave identical answers, and they matched the later run
+every time, also right after reloading the model. The earlier run had used a model process that had
+served many other requests before; a freshly loaded one answered like the later run. So
+`rag compare` also starts by unloading the model (`keep_alive: 0`): every run begins from a freshly
+loaded model, whatever it served before. This costs a few seconds per run.
+
+**Checked across runs and hardware:**
+- Two GPU runs gave the same 60 answers.
+- Runs on the CPU gave the same answers, as did repeated questions after reloading the model.
+- Between CPU and GPU the texts differ (different arithmetic), but the "correct" verdict was the
+  same for all 60 answers.
+- Results are therefore reproducible on the same hardware; a run records which hardware it used.
+**Consequences.**
+- A run's answers no longer depend on the order of the questions or on what ran before.
+- The cost is one short request per answer, a fraction of a second.
+- Runs from before this decision were each valid, but reproducible only with the same history of
+  requests: `results/compare-versions-20261212-075939Z.json` is not comparable answer by answer
+  with the earlier two.
+- For the thesis: temperature 0 and a seed are not enough for reproducible LLM results; the
+  serving engine's caching matters too.
+
+**Alternatives.**
+- Restarting the model before each answer: seconds per answer.
+- Varying the prompts so that none shares a beginning: it changes what is measured.
+- Accepting the variation and repeating runs: possible, but it measures noise rather than removing
+  it.

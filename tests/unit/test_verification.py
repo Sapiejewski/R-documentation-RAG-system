@@ -104,5 +104,27 @@ class EachProblemOnceTest(unittest.TestCase):
         self.assertEqual([(f.function, f.line) for f in findings], [("str_case_equal", 2)])
 
 
+class SimilarNamesTest(unittest.TestCase):
+    def test_an_unknown_function_comes_with_the_existing_ones_closest_to_it(self):
+        installed = Installed(exports={"base": frozenset({"library"}), "stringr": frozenset({"str_equal", "str_pad"})})
+        findings = check("library(stringr)\nstr_case_equal(a, b)", installed)
+        self.assertIn("Similar functions that exist: `str_equal()`.", findings[0].message)
+
+    def test_nothing_similar_means_no_suggestion(self):
+        findings = check("library(stringr)\nfrobnicate(x)", INSTALLED)
+        self.assertNotIn("Similar", findings[0].message)
+
+
+class WhereSuggestionsComeFromTest(unittest.TestCase):
+    def test_suggestions_include_r_default_packages_as_r_would_search_them(self):
+        installed = Installed(exports={"base": frozenset({"library", "anyDuplicated"}), "dplyr": frozenset({"mutate"})})
+        findings = check("library(dplyr)\nany_duplicated(x)", installed)
+        self.assertIn("`anyDuplicated()`", findings[0].message)
+
+    def test_a_missing_library_says_what_to_do(self):
+        installed = Installed(exports={"base": frozenset({"library"}), "dplyr": frozenset({"reframe"})})
+        self.assertTrue(check("reframe(df)", installed)[0].message.startswith("Add `library(dplyr)` at the start"))
+
+
 if __name__ == "__main__":
     unittest.main()

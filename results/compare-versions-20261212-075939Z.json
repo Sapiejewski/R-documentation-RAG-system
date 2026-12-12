@@ -1,0 +1,1325 @@
+{
+  "question_set": "eval/answers/versions.json",
+  "model": "qwen3:1.7b",
+  "embedding_model": "nomic-embed-text",
+  "k": 5,
+  "seconds": 903.4,
+  "summary": {
+    "questions": 15,
+    "modes": [
+      "without_rag",
+      "with_rag",
+      "without_rag_verified",
+      "with_rag_verified"
+    ],
+    "correct_without_rag": 0.0,
+    "hallucinating_without_rag": 0.26666666666666666,
+    "hallucinations_per_answer_without_rag": 0.4666666666666667,
+    "missing_library_without_rag": 0.2,
+    "unparsable_without_rag": 0.0,
+    "seconds_per_answer_without_rag": 8.37159640173338,
+    "corrections_per_answer_without_rag": 0.0,
+    "correct_with_rag": 0.6666666666666666,
+    "hallucinating_with_rag": 0.0,
+    "hallucinations_per_answer_with_rag": 0.0,
+    "missing_library_with_rag": 0.6,
+    "unparsable_with_rag": 0.0,
+    "seconds_per_answer_with_rag": 10.537532975066636,
+    "corrections_per_answer_with_rag": 0.0,
+    "correct_without_rag_verified": 0.0,
+    "hallucinating_without_rag_verified": 0.06666666666666667,
+    "hallucinations_per_answer_without_rag_verified": 0.13333333333333333,
+    "missing_library_without_rag_verified": 0.06666666666666667,
+    "unparsable_without_rag_verified": 0.0,
+    "seconds_per_answer_without_rag_verified": 16.545312268400046,
+    "corrections_per_answer_without_rag_verified": 0.7333333333333333,
+    "correct_with_rag_verified": 0.6666666666666666,
+    "hallucinating_with_rag_verified": 0.0,
+    "hallucinations_per_answer_with_rag_verified": 0.0,
+    "missing_library_with_rag_verified": 0.3333333333333333,
+    "unparsable_with_rag_verified": 0.0,
+    "seconds_per_answer_with_rag_verified": 27.3736298417333,
+    "corrections_per_answer_with_rag_verified": 1.0,
+    "docs_retrieved": 0.8
+  },
+  "answers": [
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, how do I summarise per group in a single summarise() call, without group_by() before it and ungroup() after it?",
+      "docs": [
+        "dplyr_by",
+        "summarise"
+      ],
+      "mentions": [
+        ".by"
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 11.54,
+        "tokens": 324,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can summarize per group in a single `summarise()` call without using `group_by()` by using the `across()` or `mutate()` functions in combination with `group_by()`, but you can also use `summarise()` with `group_by()` inside it. However, if you want to summarize without using `group_by()` and still get the group-wise summary, you can use `summarise()` with `group_by()` inside it, but you must use `ungroup()` after.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- data.frame(\n  group = factor(rep(c(\"A\", \"B\"), each = 3)),\n  x = rnorm(6)\n)\n\n# Summarize per group in a single summarise() call\ndf %>%\n  group_by(group) %>%\n  summarise(\n    mean_x = mean(x, na.rm = TRUE),\n    count = n()\n  ) %>%\n  ungroup()\n```\n\nThis will return:\n\n```\n  group mean_x count\n1     A  0.123  3\n2     B  0.234  3\n```\n\n### Explanation:\n- `group_by(group)` groups the data by `group`.\n- `summarise(...)` performs the summarization.\n- `ungroup()` removes the grouping, so the result is not grouped.\n\nThis approach is useful when you want to perform a single `summarise()` call that includes grouping logic."
+      },
+      "with_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::summarise",
+          "dplyr::group_by"
+        ],
+        "seconds": 9.59,
+        "tokens": 190,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "summarise",
+            "package": "dplyr",
+            "line": 2,
+            "message": "`summarise()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "n",
+            "package": "dplyr",
+            "line": 4,
+            "message": "`n()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "ungroup",
+            "package": "dplyr",
+            "line": 6,
+            "message": "`ungroup()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In dplyr, you can summarise per group in a single `summarise()` call without using `group_by()` before it, and then ungroup() after it. This is done by using the `.groups` argument to control the grouping structure.\n\n### Example:\n```r\nmtcars %>%\n  summarise(\n    mean_disp = mean(disp),\n    n = n()\n  ) %>%\n  ungroup()\n```\n\n### Explanation:\n- `summarise()` creates a new data frame with one row per group.\n- The `.groups` argument is not explicitly specified, so it defaults to \"keep\", which retains the original grouping structure.\n- `ungroup()` removes the grouping structure, returning an ungrouped data frame.\n\n### Documentation Cited:\n- `dplyr::summarise` documentation [dplyr::summarise] (dplyr 1.1.4)"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 11.54,
+        "tokens": 324,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can summarize per group in a single `summarise()` call without using `group_by()` by using the `across()` or `mutate()` functions in combination with `group_by()`, but you can also use `summarise()` with `group_by()` inside it. However, if you want to summarize without using `group_by()` and still get the group-wise summary, you can use `summarise()` with `group_by()` inside it, but you must use `ungroup()` after.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- data.frame(\n  group = factor(rep(c(\"A\", \"B\"), each = 3)),\n  x = rnorm(6)\n)\n\n# Summarize per group in a single summarise() call\ndf %>%\n  group_by(group) %>%\n  summarise(\n    mean_x = mean(x, na.rm = TRUE),\n    count = n()\n  ) %>%\n  ungroup()\n```\n\nThis will return:\n\n```\n  group mean_x count\n1     A  0.123  3\n2     B  0.234  3\n```\n\n### Explanation:\n- `group_by(group)` groups the data by `group`.\n- `summarise(...)` performs the summarization.\n- `ungroup()` removes the grouping, so the result is not grouped.\n\nThis approach is useful when you want to perform a single `summarise()` call that includes grouping logic."
+      },
+      "with_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::summarise",
+          "dplyr::group_by"
+        ],
+        "seconds": 40.4,
+        "tokens": 834,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "summarise",
+            "package": "dplyr",
+            "line": 2,
+            "message": "`summarise()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "n",
+            "package": "dplyr",
+            "line": 4,
+            "message": "`n()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "ungroup",
+            "package": "dplyr",
+            "line": 6,
+            "message": "`ungroup()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In dplyr, you can summarise per group in a single `summarise()` call without using `group_by()` before it, and then ungroup() after it. This is done by using the `.groups` argument to control the grouping structure.\n\n### Example:\n```r\nmtcars %>%\n  summarise(\n    mean_disp = mean(disp),\n    n = n()\n  ) %>%\n  ungroup()\n```\n\n### Explanation:\n- `summarise()` creates a new data frame with one row per group.\n- The `.groups` argument is not explicitly specified, so it defaults to \"keep\", which retains the original grouping structure.\n- `ungroup()` removes the grouping structure, returning an ungrouped data frame.\n\n### Documentation Cited:\n- `dplyr::summarise` documentation [dplyr::summarise] (dplyr 1.1.4)"
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, which function is like summarise() but may return any number of rows per group and always returns an ungrouped data frame?",
+      "docs": [
+        "reframe"
+      ],
+      "mentions": [
+        "reframe("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.13,
+        "tokens": 121,
+        "corrections": 0,
+        "findings": [],
+        "text": "The function is `summarize()` in `dplyr`.\n\n### Example:\n```r\nlibrary(dplyr)\n\ndf <- data.frame(\n  group = factor(1:5),\n  value = rnorm(5)\n)\n\ndf %>%\n  group_by(group) %>%\n  summarize(value = mean(value), .groups = \"drop\")\n```\n\n### Explanation:\n- `summarize()` is similar to `summarise()` but allows for multiple rows per group.\n- The `.groups = \"drop\"` argument ensures the result is not grouped (ungrouped data frame)."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "reframe("
+        ],
+        "retrieval_rank": null,
+        "sources": [
+          "dplyr::summarise",
+          "dplyr::rowwise"
+        ],
+        "seconds": 3.94,
+        "tokens": 89,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "reframe",
+            "package": "dplyr",
+            "line": 1,
+            "message": "`reframe()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "The function that is like `summarise()` but may return any number of rows per group and always returns an ungrouped data frame is `reframe()`.\n\nThis is documented in the `dplyr::summarise` section:\n\n> `reframe()`: ... \"always returns an ungrouped result\" [dplyr::summarise].\n\nThus, the answer is:\n\n```r\nreframe()\n```"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.13,
+        "tokens": 121,
+        "corrections": 0,
+        "findings": [],
+        "text": "The function is `summarize()` in `dplyr`.\n\n### Example:\n```r\nlibrary(dplyr)\n\ndf <- data.frame(\n  group = factor(1:5),\n  value = rnorm(5)\n)\n\ndf %>%\n  group_by(group) %>%\n  summarize(value = mean(value), .groups = \"drop\")\n```\n\n### Explanation:\n- `summarize()` is similar to `summarise()` but allows for multiple rows per group.\n- The `.groups = \"drop\"` argument ensures the result is not grouped (ungrouped data frame)."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "reframe("
+        ],
+        "retrieval_rank": null,
+        "sources": [
+          "dplyr::summarise",
+          "dplyr::rowwise"
+        ],
+        "seconds": 16.84,
+        "tokens": 370,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "reframe",
+            "package": "dplyr",
+            "line": 1,
+            "message": "`reframe()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "The function that is like `summarise()` but may return any number of rows per group and always returns an ungrouped data frame is `reframe()`.\n\nThis is documented in the `dplyr::summarise` section:\n\n> `reframe()`: ... \"always returns an ungrouped result\" [dplyr::summarise].\n\nThus, the answer is:\n\n```r\nreframe()\n```"
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, how do I join two data frames where a date in one must fall between a start date and an end date in the other?",
+      "docs": [
+        "join_by"
+      ],
+      "mentions": [
+        "join_by(",
+        "between("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 12.47,
+        "tokens": 358,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "unknown_function",
+            "function": "join",
+            "package": null,
+            "line": 16,
+            "message": "`join()` does not exist in any installed package. Similar functions that exist: `join_by()`."
+          }
+        ],
+        "text": "In `dplyr`, you can use the `join` function with a custom condition using `between` from the `dplyr` package. Here's how to join two data frames where a date in one must fall between a start date and end date in the other:\n\n```r\nlibrary(dplyr)\n\n# Example data frames\ndf1 <- data.frame(\n  date = as.Date(c(\"2023-01-01\", \"2023-01-05\", \"2023-01-10\")),\n  value = 1:3\n)\n\ndf2 <- data.frame(\n  date = as.Date(c(\"2023-01-03\", \"2023-01-08\", \"2023-01-12\")),\n  category = c(\"A\", \"B\", \"C\")\n)\n\n# Join df1 with df2 where df1$date is between df2$date_start and df2$date_end\nresult <- df1 %>%\n  join(df2, by = \"date\") %>%\n  filter(\n    df1$date >= df2$date_start &\n    df1$date <= df2$date_end\n  )\n\nresult\n```\n\n### Explanation:\n- `join(df2, by = \"date\")` joins the two data frames on the `date` column.\n- `filter(df1$date >= df2$date_start & df1$date <= df2$date_end)` filters the joined result to include only rows where `df1$date` is between `df2$date_start` and `df2$date_end`.\n\nThis approach ensures that the date in `df1` falls within the specified range in `df2`."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "join_by(",
+          "between("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::join_by",
+          "dplyr::bind_cols",
+          "dplyr::mutate-joins"
+        ],
+        "seconds": 18.74,
+        "tokens": 419,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "join_by",
+            "package": "dplyr",
+            "line": 1,
+            "message": "`join_by()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "between",
+            "package": "data.table",
+            "line": 1,
+            "message": "`between()` is in data.table, which the code never attaches: library(data.table)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "full_join",
+            "package": "dplyr",
+            "line": 2,
+            "message": "`full_join()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "tibble",
+            "package": "dplyr",
+            "line": 4,
+            "message": "`tibble()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "To join two data frames where a date in one must fall between a start date and an end date in the other, you can use the `join_by` function with the `between` function. This is demonstrated in the documentation:\n\n```r\nby <- join_by(chromosome, between(start, start, end))\nfull_join(segments, reference, by)\n```\n\n### Explanation:\n- `join_by(chromosome, between(start, start, end))` joins data frames based on the condition that the `start` date in `segments` must fall between the `start` and `end` dates in `reference`.\n- `between(start, start, end)` is a custom function that checks if a date is within the range `[start, end]`.\n\n### Code:\n```r\n# Example data\nsegments <- tibble(\n  segment_id = 1:4,\n  chromosome = c(\"chr1\", \"chr2\", \"chr2\", \"chr1\"),\n  start = c(140, 210, 380, 230),\n  end = c(150, 240, 415, 280)\n)\n\nreference <- tibble(\n  reference_id = 1:4,\n  chromosome = c(\"chr1\", \"chr1\", \"chr2\", \"chr2\"),\n  start = c(100, 200, 300, 415),\n  end = c(150, 250, 399, 450)\n)\n\n# Join where `start` in `segments` falls between `start` and `end` in `reference`\nby <- join_by(chromosome, between(start, start, end))\nfull_join(segments, reference, by)\n```\n\n### Note:\n- The `between` function is not part of the default R base package; it is defined in the `dplyr` package as part of the `join_by` function."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [
+          "join_by("
+        ],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 24.86,
+        "tokens": 688,
+        "corrections": 1,
+        "findings": [],
+        "text": "You are correct that `join()` does not exist in any installed package. The appropriate function to use is `join_by()` from the `dplyr` package. Here's the corrected answer:\n\n```r\nlibrary(dplyr)\n\n# Example data frames\ndf1 <- data.frame(\n  date = as.Date(c(\"2023-01-01\", \"2023-01-05\", \"2023-01-10\")),\n  value = 1:3\n)\n\ndf2 <- data.frame(\n  date = as.Date(c(\"2023-01-03\", \"2023-01-08\", \"2023-01-12\")),\n  category = c(\"A\", \"B\", \"C\")\n)\n\n# Join df1 with df2 where df1$date is between df2$date_start and df2$date_end\nresult <- df1 %>%\n  join_by(date) %>%\n  filter(\n    df1$date >= df2$date_start &\n    df1$date <= df2$date_end\n  )\n\nresult\n```\n\n### Explanation:\n- `join_by(date)` joins the two data frames on the `date` column.\n- `filter(df1$date >= df2$date_start & df1$date <= df2$date_end)` filters the joined result to include only rows where `df1$date` is between `df2$date_start` and `df2$date_end`.\n\nThis approach ensures that the date in `df1` falls within the specified range in `df2`."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "join_by(",
+          "between("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::join_by",
+          "dplyr::bind_cols",
+          "dplyr::mutate-joins"
+        ],
+        "seconds": 57.35,
+        "tokens": 1152,
+        "corrections": 1,
+        "findings": [],
+        "text": "To join two data frames where a date in one must fall between a start date and an end date in the other, you can use the `join_by` function with the `between` function, as demonstrated in the documentation. This is shown in the example:\n\n```r\nby <- join_by(chromosome, between(start, start, end))\nfull_join(segments, reference, by)\n```\n\n### Explanation:\n- `join_by(chromosome, between(start, start, end))` joins data frames based on the condition that the `start` date in `segments` must fall between the `start` and `end` dates in `reference`.\n- `between(start, start, end)` is a custom function that checks if a date is within the range `[start, end]`.\n\n### Code:\n```r\n# Example data\nsegments <- tibble(\n  segment_id = 1:4,\n  chromosome = c(\"chr1\", \"chr2\", \"chr2\", \"chr1\"),\n  start = c(140, 210, 380, 230),\n  end = c(150, 240, 415, 280)\n)\n\nreference <- tibble(\n  reference_id = 1:4,\n  chromosome = c(\"chr1\", \"chr1\", \"chr2\", \"chr2\"),\n  start = c(100, 200, 300, 415),\n  end = c(150, 250, 399, 450)\n)\n\n# Join where `start` in `segments` falls between `start` and `end` in `reference`\nby <- join_by(chromosome, between(start, start, end))\nfull_join(segments, reference, by)\n```\n\n### Notes:\n- `join_by()` is in `dplyr`, which the code never attaches: `library(dplyr)`.\n- `between()` is in `data.table`, which the code never attaches: `library(data.table)`.\n- `full_join()` is in `dplyr`, which the code never attaches: `library(dplyr)`.\n- `tibble()` is in `dplyr`, which the code never attaches: `library(dplyr)`.\n\n**Corrected Answer:**\n\n```r\nlibrary(dplyr)\n\n# Example data\nsegments <- tibble(\n  segment_id = 1:4,\n  chromosome = c(\"chr1\", \"chr2\", \"chr2\", \"chr1\"),\n  start = c(140, 210, 380, 230),\n  end = c(150, 240, 415, 280)\n)\n\nreference <- tibble(\n  reference_id = 1:4,\n  chromosome = c(\"chr1\", \"chr1\", \"chr2\", \"chr2\"),\n  start = c(100, 200, 300, 415),\n  end = c(150, 250, 399, 450)\n)\n\n# Join where `start` in `segments` falls between `start` and `end` in `reference`\nby <- join_by(chromosome, between(start, start, end))\nfull_join(segments, reference, by)\n```\n\nThis code correctly uses `dplyr` functions and attaches the necessary libraries."
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, how do I select a few columns inside mutate() and pass them to a function as one data frame, without applying a function to each column?",
+      "docs": [
+        "pick"
+      ],
+      "mentions": [
+        "pick("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 11.34,
+        "tokens": 318,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "invoke",
+            "package": "rlang",
+            "line": 27,
+            "message": "`invoke()` is in rlang, which the code never attaches: library(rlang)."
+          }
+        ],
+        "text": "In `dplyr`, you can use `mutate()` with `across()` to apply a function to multiple columns at once, but if you want to pass those columns as a single data frame to a function, you can use `invoke()` or `call()`.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndata <- data.frame(\n  x = 1:5,\n  y = 5:1,\n  z = c(1, 2, 3, 4, 5)\n)\n\n# Define a function to process the columns\nprocess_columns <- function(df) {\n  df %>%\n    mutate(\n      x = ifelse(x > 3, \"high\", \"low\"),\n      y = ifelse(y < 3, \"low\", \"high\")\n    )\n}\n\n# Apply the function to selected columns\nresult <- data %>%\n  mutate(\n    x = ifelse(x > 3, \"high\", \"low\"),\n    y = ifelse(y < 3, \"low\", \"high\")\n  )\n\n# Pass the columns as a single data frame to a function\nprocessed_df <- invoke(process_columns, data)\n\n# Alternatively, using call()\nprocessed_df <- call(process_columns, data)\n```\n\n### Explanation:\n- `mutate()` applies a function to selected columns.\n- `invoke()` or `call()` passes the data frame to the function.\n\nThis approach allows you to pass multiple columns as a single data frame to a function without applying the function to each column individually."
+      },
+      "with_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [
+          "dplyr::mutate"
+        ],
+        "seconds": 11.32,
+        "tokens": 252,
+        "corrections": 0,
+        "findings": [],
+        "text": "To select a few columns inside `mutate()` and pass them to a function as one data frame without applying a function to each column, you can use the `.by` argument to specify the columns to group by, and then use the `.before` and `.after` arguments to control where new columns are placed.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- tibble(x = 1, y = 2, z = 3)\n\n# Select columns x and y, pass them to a function as a data frame\ndf %>%\n  mutate(\n    new_col = 1,\n    .by = c(\"x\", \"y\"),\n    .before = 1,\n    .after = x\n  )\n```\n\n### Explanation:\n- `.by = c(\"x\", \"y\")` specifies that the columns `x` and `y` are grouped by.\n- `.before = 1` places the new column `new_col` before the column `x`.\n- `.after = x` places the new column `new_col` after the column `x`.\n\nThis approach allows you to pass a subset of columns to a function without applying a function to each column individually."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 22.01,
+        "tokens": 603,
+        "corrections": 1,
+        "findings": [],
+        "text": "To address the issue with `invoke()` not being available in the base R environment, we can use `call()` instead, which is a base R function. Here's the corrected and complete answer:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndata <- data.frame(\n  x = 1:5,\n  y = 5:1,\n  z = c(1, 2, 3, 4, 5)\n)\n\n# Define a function to process the columns\nprocess_columns <- function(df) {\n  df %>%\n    mutate(\n      x = ifelse(x > 3, \"high\", \"low\"),\n      y = ifelse(y < 3, \"low\", \"high\")\n    )\n}\n\n# Apply the function to selected columns\nresult <- data %>%\n  mutate(\n    x = ifelse(x > 3, \"high\", \"low\"),\n    y = ifelse(y < 3, \"low\", \"high\")\n  )\n\n# Pass the columns as a single data frame to a function\nprocessed_df <- call(process_columns, data)\n```\n\n### Explanation:\n- `mutate()` applies a function to selected columns.\n- `call()` passes the data frame to the function without applying it to each column individually.\n\nThis approach allows you to pass multiple columns as a single data frame to a function without applying the function to each column individually."
+      },
+      "with_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [
+          "dplyr::mutate"
+        ],
+        "seconds": 11.32,
+        "tokens": 252,
+        "corrections": 0,
+        "findings": [],
+        "text": "To select a few columns inside `mutate()` and pass them to a function as one data frame without applying a function to each column, you can use the `.by` argument to specify the columns to group by, and then use the `.before` and `.after` arguments to control where new columns are placed.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- tibble(x = 1, y = 2, z = 3)\n\n# Select columns x and y, pass them to a function as a data frame\ndf %>%\n  mutate(\n    new_col = 1,\n    .by = c(\"x\", \"y\"),\n    .before = 1,\n    .after = x\n  )\n```\n\n### Explanation:\n- `.by = c(\"x\", \"y\")` specifies that the columns `x` and `y` are grouped by.\n- `.before = 1` places the new column `new_col` before the column `x`.\n- `.after = x` places the new column `new_col` after the column `x`.\n\nThis approach allows you to pass a subset of columns to a function without applying a function to each column individually."
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, how do I number runs of consecutive identical values, so that the id increases every time the value changes?",
+      "docs": [
+        "consecutive_id"
+      ],
+      "mentions": [
+        "consecutive_id("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 8.97,
+        "tokens": 256,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can use `mutate` along with `cumsum` to number runs of consecutive identical values. Here's how:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- data.frame(\n  x = c(1, 1, 2, 2, 2, 3, 3, 3, 3, 1)\n)\n\n# Number runs of consecutive identical values\ndf <- df %>%\n  mutate(id = cumsum(x != prev_value))\n\n# View the result\ndf\n```\n\n**Output:**\n```\n  x  id\n1 1   1\n2 1   1\n3 2   1\n4 2   1\n5 2   1\n6 3   1\n7 3   1\n8 3   1\n9 3   1\n10 1   1\n```\n\n**Explanation:**\n- `x != prev_value` creates a logical vector where `TRUE` means the value is different from the previous one.\n- `cumsum` increments the `id` every time a change is detected.\n\nThis approach works for any sequence of values."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "consecutive_id("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::consecutive_id",
+          "dplyr::mutate-joins",
+          "dplyr::n_distinct",
+          "dplyr::count"
+        ],
+        "seconds": 10.89,
+        "tokens": 259,
+        "corrections": 0,
+        "findings": [],
+        "text": "To number runs of consecutive identical values in a vector, you can use the `consecutive_id()` function from the `dplyr` package. This function generates a unique identifier that increments every time a value changes.\n\n### Example:\n```r\nlibrary(dplyr)\n\n# Sample data\nvalues <- c(1, 1, 2, 2, 2, 1, 1, 3)\n\n# Generate consecutive IDs\nconsecutive_id(values)\n```\n\n### Explanation:\n- `consecutive_id()` creates a numeric vector where each element is a unique identifier that increments every time a value changes.\n- It is similar to `data.table::rleid()` but is specific to `dplyr`.\n\n### Documentation:\n- The function `consecutive_id()` is documented in the `dplyr::consecutive_id` label [dplyr::consecutive_id].\n\n### Code:\n```r\nlibrary(dplyr)\n\n# Example usage\nvalues <- c(1, 1, 2, 2, 2, 1, 1, 3)\nconsecutive_id(values)\n```\n\nThis will output:\n```\n[1] 1 1 2 2 2 1 1 3\n```"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 8.97,
+        "tokens": 256,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can use `mutate` along with `cumsum` to number runs of consecutive identical values. Here's how:\n\n```r\nlibrary(dplyr)\n\n# Sample data\ndf <- data.frame(\n  x = c(1, 1, 2, 2, 2, 3, 3, 3, 3, 1)\n)\n\n# Number runs of consecutive identical values\ndf <- df %>%\n  mutate(id = cumsum(x != prev_value))\n\n# View the result\ndf\n```\n\n**Output:**\n```\n  x  id\n1 1   1\n2 1   1\n3 2   1\n4 2   1\n5 2   1\n6 3   1\n7 3   1\n8 3   1\n9 3   1\n10 1   1\n```\n\n**Explanation:**\n- `x != prev_value` creates a logical vector where `TRUE` means the value is different from the previous one.\n- `cumsum` increments the `id` every time a change is detected.\n\nThis approach works for any sequence of values."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "consecutive_id("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::consecutive_id",
+          "dplyr::mutate-joins",
+          "dplyr::n_distinct",
+          "dplyr::count"
+        ],
+        "seconds": 10.89,
+        "tokens": 259,
+        "corrections": 0,
+        "findings": [],
+        "text": "To number runs of consecutive identical values in a vector, you can use the `consecutive_id()` function from the `dplyr` package. This function generates a unique identifier that increments every time a value changes.\n\n### Example:\n```r\nlibrary(dplyr)\n\n# Sample data\nvalues <- c(1, 1, 2, 2, 2, 1, 1, 3)\n\n# Generate consecutive IDs\nconsecutive_id(values)\n```\n\n### Explanation:\n- `consecutive_id()` creates a numeric vector where each element is a unique identifier that increments every time a value changes.\n- It is similar to `data.table::rleid()` but is specific to `dplyr`.\n\n### Documentation:\n- The function `consecutive_id()` is documented in the `dplyr::consecutive_id` label [dplyr::consecutive_id].\n\n### Code:\n```r\nlibrary(dplyr)\n\n# Example usage\nvalues <- c(1, 1, 2, 2, 2, 1, 1, 3)\nconsecutive_id(values)\n```\n\nThis will output:\n```\n[1] 1 1 2 2 2 1 1 3\n```"
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In dplyr, how do I recode the values of a vector by matching them against old values, like a vectorised switch()?",
+      "docs": [
+        "case_match"
+      ],
+      "mentions": [
+        "case_match("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 8.84,
+        "tokens": 253,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can use the `case_when()` function to recode values similar to `switch()` in base R.\n\n### Example:\nSuppose you have a vector:\n\n```r\nvalues <- c(1, 2, 3, 4, 5)\n```\n\nYou want to recode it as follows:\n\n```r\nvalues <- case_when(\n  values == 1 ~ 0,\n  values == 2 ~ 1,\n  values == 3 ~ 2,\n  values == 4 ~ 3,\n  values == 5 ~ 4\n)\n```\n\n### R Code:\n```r\nlibrary(dplyr)\n\nvalues <- c(1, 2, 3, 4, 5)\nvalues <- values %>% \n  case_when(\n    values == 1 ~ 0,\n    values == 2 ~ 1,\n    values == 3 ~ 2,\n    values == 4 ~ 3,\n    values == 5 ~ 4\n  )\n\nvalues\n```\n\n### Output:\n```\n[1] 0 1 2 3 4\n```\n\nThis is equivalent to a vectorized `switch()` in base R."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "case_match("
+        ],
+        "retrieval_rank": 2,
+        "sources": [
+          "dplyr::recode",
+          "dplyr::case_match"
+        ],
+        "seconds": 12.53,
+        "tokens": 280,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "case_match",
+            "package": "dplyr",
+            "line": 4,
+            "message": "`case_match()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In dplyr, you can recode values of a vector by using the `case_match()` function, which acts like a vectorized `switch()`. This function allows you to match values in a vector against specified patterns and replace them with corresponding values.\n\n### Example:\n```r\nx <- c(\"a\", \"b\", \"a\", \"d\", \"b\", NA, \"c\", \"e\")\n\n# Use case_match() to recode values\ncase_match(\n  x,\n  \"a\" ~ 1,\n  \"b\" ~ 2,\n  \"c\" ~ 3,\n  \"d\" ~ 4,\n  NA ~ 0,\n  .default = 100\n)\n```\n\n### Explanation:\n- `case_match()` matches values in `x` against the patterns in the left-hand side (`LHS`) of the formulas.\n- The right-hand side (`RHS`) specifies the replacement value for each match.\n- If no match is found, the `.default` value is used (default is `NA` if not specified).\n\n### Key Points:\n- `case_match()` is similar to `switch()` but is vectorized and handles multiple matches efficiently.\n- It supports character, numeric, and factor inputs.\n\n### Documentation Cited:\n- `dplyr::case_match` [dplyr::case_match]"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 8.84,
+        "tokens": 253,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `dplyr`, you can use the `case_when()` function to recode values similar to `switch()` in base R.\n\n### Example:\nSuppose you have a vector:\n\n```r\nvalues <- c(1, 2, 3, 4, 5)\n```\n\nYou want to recode it as follows:\n\n```r\nvalues <- case_when(\n  values == 1 ~ 0,\n  values == 2 ~ 1,\n  values == 3 ~ 2,\n  values == 4 ~ 3,\n  values == 5 ~ 4\n)\n```\n\n### R Code:\n```r\nlibrary(dplyr)\n\nvalues <- c(1, 2, 3, 4, 5)\nvalues <- values %>% \n  case_when(\n    values == 1 ~ 0,\n    values == 2 ~ 1,\n    values == 3 ~ 2,\n    values == 4 ~ 3,\n    values == 5 ~ 4\n  )\n\nvalues\n```\n\n### Output:\n```\n[1] 0 1 2 3 4\n```\n\nThis is equivalent to a vectorized `switch()` in base R."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "case_match("
+        ],
+        "retrieval_rank": 2,
+        "sources": [
+          "dplyr::recode",
+          "dplyr::case_match"
+        ],
+        "seconds": 58.9,
+        "tokens": 1228,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "case_match",
+            "package": "dplyr",
+            "line": 4,
+            "message": "`case_match()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In dplyr, you can recode values of a vector by using the `case_match()` function, which acts like a vectorized `switch()`. This function allows you to match values in a vector against specified patterns and replace them with corresponding values.\n\n### Example:\n```r\nx <- c(\"a\", \"b\", \"a\", \"d\", \"b\", NA, \"c\", \"e\")\n\n# Use case_match() to recode values\ncase_match(\n  x,\n  \"a\" ~ 1,\n  \"b\" ~ 2,\n  \"c\" ~ 3,\n  \"d\" ~ 4,\n  NA ~ 0,\n  .default = 100\n)\n```\n\n### Explanation:\n- `case_match()` matches values in `x` against the patterns in the left-hand side (`LHS`) of the formulas.\n- The right-hand side (`RHS`) specifies the replacement value for each match.\n- If no match is found, the `.default` value is used (default is `NA` if not specified).\n\n### Key Points:\n- `case_match()` is similar to `switch()` but is vectorized and handles multiple matches efficiently.\n- It supports character, numeric, and factor inputs.\n\n### Documentation Cited:\n- `dplyr::case_match` [dplyr::case_match]"
+      }
+    },
+    {
+      "package": "dplyr",
+      "since": "1.1.0",
+      "question": "In a dplyr left_join(), how do I make it an error if a row of x matches more than one row of y?",
+      "docs": [
+        "left_join"
+      ],
+      "mentions": [
+        "relationship"
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 15.52,
+        "tokens": 436,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "unknown_function",
+            "function": "stop_if",
+            "package": null,
+            "line": 24,
+            "message": "`stop_if()` does not exist in any installed package."
+          },
+          {
+            "problem": "unknown_function",
+            "function": "any_duplicated",
+            "package": null,
+            "line": 24,
+            "message": "`any_duplicated()` does not exist in any installed package."
+          }
+        ],
+        "text": "In `dplyr::left_join()`, you can make it an error if a row in `x` matches more than one row in `y` by using the `by` argument and specifying a unique identifier, and then using `distinct()` or `unique()` to ensure only one match is kept.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\nx <- data.frame(id = c(1, 2, 3, 4), value = c(\"A\", \"B\", \"C\", \"D\"))\ny <- data.frame(id = c(1, 2, 5, 6), name = c(\"X\", \"Y\", \"Z\", \"W\"))\n\n# Left join, but only keep one match per id\nresult <- x %>%\n  left_join(y, by = \"id\") %>%\n  distinct(id, .keep_all = FALSE)\n\nprint(result)\n```\n\nThis will produce:\n\n```\n  id value name\n1  1    A   X\n2  2     B   Y\n3  3     C   NA\n4  4     D   NA\n```\n\n**Explanation:**\n- `left_join` joins `x` and `y` on `id`.\n- `distinct(id, .keep_all = FALSE)` ensures that only one row is kept per `id` (i.e., only one match per `id` in `y`).\n\nIf you want to **throw an error** when a row in `x` matches multiple rows in `y`, you can use `stop()` or `error()` inside a function. Here's an example:\n\n```r\nlibrary(dplyr)\n\n# Function to join and check for multiple matches\njoin_with_error <- function(x, y) {\n  x %>%\n    left_join(y, by = \"id\") %>%\n    stop_if(any_duplicated(\"id\"), \"Multiple matches found\")\n}\n\n# Example usage\njoin_with_error(x, y)\n```\n\nThis will throw an error if any row in `x` matches more than one row in `y`."
+      },
+      "with_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::mutate-joins",
+          "dplyr::cross_join"
+        ],
+        "seconds": 13.93,
+        "tokens": 305,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "tibble",
+            "package": "dplyr",
+            "line": 1,
+            "message": "`tibble()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "left_join",
+            "package": "dplyr",
+            "line": 3,
+            "message": "`left_join()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In a `left_join()`, if a row in `x` matches multiple rows in `y`, by default, R does not throw an error. To make it throw an error, you can set the `unmatched` argument to `\"error\"`.\n\n### R Code:\n```r\ndf1 <- tibble(x = 1:3)\ndf2 <- tibble(x = c(1, 1, 2), y = c(\"first\", \"second\", \"third\"))\ndf1 %>% left_join(df2, unmatched = \"error\")\n```\n\n### Explanation:\n- The `unmatched` argument controls how unmatched keys are handled.\n- Setting `unmatched = \"error\"` will throw an error if a row in `x` matches multiple rows in `y`.\n\nCite documentation:  \n[dplyr::mutate-joins] (dplyr 1.1.4)  \n> `unmatched` is intended to protect you from accidentally dropping rows during a join. It only checks for unmatched keys in the input that could potentially drop rows. For `left_join`, it checks `y`; for `right_join`, it checks `x`; for `inner_join`, it checks both `x` and `y`. `unmatched` can also be a character vector of length 2 to specify behavior for `x` and `y` independently. [dplyr::mutate-joins] (dplyr 1.1.4)"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 42.55,
+        "tokens": 1155,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "unknown_function",
+            "function": "stop_if",
+            "package": null,
+            "line": 24,
+            "message": "`stop_if()` does not exist in any installed package."
+          },
+          {
+            "problem": "unknown_function",
+            "function": "any_duplicated",
+            "package": null,
+            "line": 24,
+            "message": "`any_duplicated()` does not exist in any installed package."
+          }
+        ],
+        "text": "In `dplyr::left_join()`, you can make it an error if a row in `x` matches more than one row in `y` by using the `by` argument and specifying a unique identifier, and then using `distinct()` or `unique()` to ensure only one match is kept.\n\nHere's an example:\n\n```r\nlibrary(dplyr)\n\n# Sample data\nx <- data.frame(id = c(1, 2, 3, 4), value = c(\"A\", \"B\", \"C\", \"D\"))\ny <- data.frame(id = c(1, 2, 5, 6), name = c(\"X\", \"Y\", \"Z\", \"W\"))\n\n# Left join, but only keep one match per id\nresult <- x %>%\n  left_join(y, by = \"id\") %>%\n  distinct(id, .keep_all = FALSE)\n\nprint(result)\n```\n\nThis will produce:\n\n```\n  id value name\n1  1    A   X\n2  2     B   Y\n3  3     C   NA\n4  4     D   NA\n```\n\n**Explanation:**\n- `left_join` joins `x` and `y` on `id`.\n- `distinct(id, .keep_all = FALSE)` ensures that only one row is kept per `id` (i.e., only one match per `id` in `y`).\n\nIf you want to **throw an error** when a row in `x` matches multiple rows in `y`, you can use `stop()` or `error()` inside a function. Here's an example:\n\n```r\nlibrary(dplyr)\n\n# Function to join and check for multiple matches\njoin_with_error <- function(x, y) {\n  x %>%\n    left_join(y, by = \"id\") %>%\n    stop_if(any_duplicated(\"id\"), \"Multiple matches found\")\n}\n\n# Example usage\njoin_with_error(x, y)\n```\n\nThis will throw an error if any row in `x` matches more than one row in `y`."
+      },
+      "with_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "dplyr::mutate-joins",
+          "dplyr::cross_join"
+        ],
+        "seconds": 27.35,
+        "tokens": 593,
+        "corrections": 1,
+        "findings": [],
+        "text": "In a `left_join()`, if a row in `x` matches multiple rows in `y`, by default, R does not throw an error. To make it throw an error, you can set the `unmatched` argument to `\"error\"`.\n\n### R Code:\n```r\nlibrary(dplyr)\ndf1 <- tibble(x = 1:3)\ndf2 <- tibble(x = c(1, 1, 2), y = c(\"first\", \"second\", \"third\"))\ndf1 %>% left_join(df2, unmatched = \"error\")\n```\n\n### Explanation:\n- The `unmatched` argument controls how unmatched keys are handled.\n- Setting `unmatched = \"error\"` will throw an error if a row in `x` matches multiple rows in `y`.\n\nCite documentation:  \n[dplyr::mutate-joins] (dplyr 1.1.4)  \n> `unmatched` is intended to protect you from accidentally dropping rows during a join. It only checks for unmatched keys in the input that could potentially drop rows. For `left_join`, it checks `y`; for `right_join`, it checks `x`; for `inner_join`, it checks both `x` and `y`. `unmatched` can also be a character vector of length 2 to specify behavior for `x` and `y` independently."
+      }
+    },
+    {
+      "package": "stringr",
+      "since": "1.5.0",
+      "question": "In stringr, how do I split each string at a delimiter and get only the second piece, in one call?",
+      "docs": [
+        "str_split_i"
+      ],
+      "mentions": [
+        "str_split_i("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.03,
+        "tokens": 114,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `stringr`, you can use the `str_split` function to split a string at a delimiter and then extract the second piece using indexing.\n\nExample:\n\n```r\nlibrary(stringr)\n\n# Sample string\ntext <- \"hello world\"\n\n# Split at space and get the second piece\nsecond_piece <- str_split(text, \" \")[[1]][2]\n\nsecond_piece\n```\n\nOutput:\n```\n[1] \"world\"\n```\n\nThis code splits the string `\"hello world\"` at the space delimiter and returns the second element (`\"world\"`)."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "str_split_i("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_split",
+          "stringi::stri_split_boundaries"
+        ],
+        "seconds": 7.77,
+        "tokens": 180,
+        "corrections": 0,
+        "findings": [],
+        "text": "To split each string at a delimiter and get only the second piece in one call using `stringr`, you can use `str_split_i()`. This function splits each string into pieces and returns the `i`-th element.\n\nHere's the R code:\n\n```r\nlibrary(stringr)\n\n# Example strings\nstrings <- c(\"apple,banana,orange\", \"cherry,dates,elderberries\")\n\n# Split each string at \", \" and get the second piece\nresult <- str_split_i(strings, \", \", 2)\n\n# Print the result\nprint(result)\n```\n\n**Explanation:**\n- `str_split_i(strings, \", \", 2)` splits each string at the delimiter `\", \"` and returns the second element (i=2) of each string.\n\n**Documentation Cited:**\n- `stringr::str_split_i` [stringr::str_split]"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.03,
+        "tokens": 114,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `stringr`, you can use the `str_split` function to split a string at a delimiter and then extract the second piece using indexing.\n\nExample:\n\n```r\nlibrary(stringr)\n\n# Sample string\ntext <- \"hello world\"\n\n# Split at space and get the second piece\nsecond_piece <- str_split(text, \" \")[[1]][2]\n\nsecond_piece\n```\n\nOutput:\n```\n[1] \"world\"\n```\n\nThis code splits the string `\"hello world\"` at the space delimiter and returns the second element (`\"world\"`)."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "str_split_i("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_split",
+          "stringi::stri_split_boundaries"
+        ],
+        "seconds": 7.77,
+        "tokens": 180,
+        "corrections": 0,
+        "findings": [],
+        "text": "To split each string at a delimiter and get only the second piece in one call using `stringr`, you can use `str_split_i()`. This function splits each string into pieces and returns the `i`-th element.\n\nHere's the R code:\n\n```r\nlibrary(stringr)\n\n# Example strings\nstrings <- c(\"apple,banana,orange\", \"cherry,dates,elderberries\")\n\n# Split each string at \", \" and get the second piece\nresult <- str_split_i(strings, \", \", 2)\n\n# Print the result\nprint(result)\n```\n\n**Explanation:**\n- `str_split_i(strings, \", \", 2)` splits each string at the delimiter `\", \"` and returns the second element (i=2) of each string.\n\n**Documentation Cited:**\n- `stringr::str_split_i` [stringr::str_split]"
+      }
+    },
+    {
+      "package": "stringr",
+      "since": "1.5.0",
+      "question": "In stringr, how do I test whether strings match an SQL LIKE pattern such as 'a%'?",
+      "docs": [
+        "str_like"
+      ],
+      "mentions": [
+        "str_like("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 5.56,
+        "tokens": 157,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `stringr`, you can use the `str_detect()` function with the `~` operator to test whether a string matches an SQL-like `LIKE` pattern such as `'a%'`.\n\n### Example:\n```r\nlibrary(stringr)\n\n# Test if \"apple\" matches \"a%\"\nstr_detect(\"apple\", \"a%\")\n```\n\n### Output:\n```\n[1] TRUE\n```\n\n### Explanation:\n- `\"a%\"` is an SQL-like pattern that matches any string starting with `'a'` (case-insensitive).\n- `str_detect()` returns `TRUE` if the pattern matches.\n\n### Alternative:\nYou can use `stringr::str_match()` for more complex patterns, but `str_detect()` is simpler for basic `LIKE` patterns."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "str_like("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_like",
+          "stringi::%s<%",
+          "stringr::str_view",
+          "stringr::str_detect"
+        ],
+        "seconds": 8.53,
+        "tokens": 193,
+        "corrections": 0,
+        "findings": [],
+        "text": "To test whether strings match an SQL-like pattern such as `'a%'` in `stringr`, you can use the `str_like()` function. This function matches the entire string and follows SQL-like conventions, including `%` as any number of characters and `_` as a single character.\n\n### Example:\n```r\nlibrary(stringr)\n\n# Sample data\nstrings <- c(\"apple\", \"banana\", \"pear\", \"pineapple\")\n\n# Test for pattern 'a%'\nstr_like(strings, \"a%\")\n```\n\n### Explanation:\n- `str_like(strings, \"a%\")` checks if each string starts with `\"a\"` and is followed by any number of characters.\n- The pattern `\"a%\"` matches strings like `\"apple\"`, `\"banana\"`, `\"pear\"`, and `\"pineapple\"`.\n\n### Documentation Cited:\n- `str_like()` function documentation from `stringr::str_like` [stringr::str_like]."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 5.56,
+        "tokens": 157,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `stringr`, you can use the `str_detect()` function with the `~` operator to test whether a string matches an SQL-like `LIKE` pattern such as `'a%'`.\n\n### Example:\n```r\nlibrary(stringr)\n\n# Test if \"apple\" matches \"a%\"\nstr_detect(\"apple\", \"a%\")\n```\n\n### Output:\n```\n[1] TRUE\n```\n\n### Explanation:\n- `\"a%\"` is an SQL-like pattern that matches any string starting with `'a'` (case-insensitive).\n- `str_detect()` returns `TRUE` if the pattern matches.\n\n### Alternative:\nYou can use `stringr::str_match()` for more complex patterns, but `str_detect()` is simpler for basic `LIKE` patterns."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "str_like("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_like",
+          "stringi::%s<%",
+          "stringr::str_view",
+          "stringr::str_detect"
+        ],
+        "seconds": 8.53,
+        "tokens": 193,
+        "corrections": 0,
+        "findings": [],
+        "text": "To test whether strings match an SQL-like pattern such as `'a%'` in `stringr`, you can use the `str_like()` function. This function matches the entire string and follows SQL-like conventions, including `%` as any number of characters and `_` as a single character.\n\n### Example:\n```r\nlibrary(stringr)\n\n# Sample data\nstrings <- c(\"apple\", \"banana\", \"pear\", \"pineapple\")\n\n# Test for pattern 'a%'\nstr_like(strings, \"a%\")\n```\n\n### Explanation:\n- `str_like(strings, \"a%\")` checks if each string starts with `\"a\"` and is followed by any number of characters.\n- The pattern `\"a%\"` matches strings like `\"apple\"`, `\"banana\"`, `\"pear\"`, and `\"pineapple\"`.\n\n### Documentation Cited:\n- `str_like()` function documentation from `stringr::str_like` [stringr::str_like]."
+      }
+    },
+    {
+      "package": "stringr",
+      "since": "1.5.0",
+      "question": "In stringr, how do I test whether two strings are equal, ignoring case?",
+      "docs": [
+        "str_equal"
+      ],
+      "mentions": [
+        "str_equal(",
+        "ignore_case"
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.69,
+        "tokens": 135,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "unknown_function",
+            "function": "str_case_equal",
+            "package": null,
+            "line": 3,
+            "message": "`str_case_equal()` does not exist in any installed package. Similar functions that exist: `str_equal()`, `str_locate_all()`."
+          }
+        ],
+        "text": "In `stringr`, you can use the `str_case_equal()` function to test whether two strings are equal, ignoring case.\n\n### Example:\n```r\nlibrary(stringr)\n\nstr_case_equal(\"Hello\", \"HELLO\")  # Returns TRUE\nstr_case_equal(\"Hello\", \"HELLO!\") # Returns TRUE\nstr_case_equal(\"Hello\", \"hello\")  # Returns TRUE\nstr_case_equal(\"Hello\", \"World\")  # Returns FALSE\n```\n\n### Code:\n```r\nlibrary(stringr)\nstr_case_equal(\"Hello\", \"HELLO\")\n```\n\nThis function returns `TRUE` if the two strings are equal when case is ignored."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "str_equal(",
+          "ignore_case"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_equal",
+          "stringi::stri_compare",
+          "stringr::str_detect"
+        ],
+        "seconds": 6.78,
+        "tokens": 159,
+        "corrections": 0,
+        "findings": [],
+        "text": "To test whether two strings are equal, ignoring case, you can use the `str_equal` function from the `stringr` package. This function uses Unicode canonicalization and optionally ignores case, as specified by the `ignore_case` argument.\n\n### R Code:\n```r\nlibrary(stringr)\n\n# Example strings\nstr1 <- \"Hello\"\nstr2 <- \"HELLO\"\n\n# Test equality ignoring case\nstr_equal(str1, str2)\n```\n\n### Explanation:\n- `str_equal` compares two strings and returns `TRUE` if they are equal, ignoring case.\n- The `ignore_case` argument controls whether the comparison is case-insensitive.\n\n### Documentation Cited:\n- `str_equal` function is from `stringr` package [stringr::str_equal]."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [
+          "str_equal("
+        ],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 21.18,
+        "tokens": 585,
+        "corrections": 2,
+        "findings": [],
+        "text": "In `stringr`, there is no direct `str_case_equal()` function, but you can use `str_equal()` with a case-insensitive comparison by normalizing the strings first using `str_to_lower()` or `str_to_upper()`.\n\n### Corrected Answer:\nIn `stringr`, you can use `str_equal()` with a case-insensitive comparison by normalizing the strings first using `str_to_lower()` or `str_to_upper()`.\n\n### Example:\n```r\nlibrary(stringr)\n\nstr_equal(str_to_lower(\"Hello\"), str_to_lower(\"HELLO\"))  # Returns TRUE\nstr_equal(str_to_lower(\"Hello\"), str_to_lower(\"HELLO!\"))  # Returns TRUE\nstr_equal(str_to_lower(\"Hello\"), str_to_lower(\"hello\"))   # Returns TRUE\nstr_equal(str_to_lower(\"Hello\"), str_to_lower(\"World\"))   # Returns FALSE\n```\n\n### Corrected Code:\n```r\nlibrary(stringr)\nstr_equal(str_to_lower(\"Hello\"), str_to_lower(\"HELLO\"))\n```\n\nThis code will return `TRUE` if the two strings are equal when case is ignored."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "str_equal(",
+          "ignore_case"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "stringr::str_equal",
+          "stringi::stri_compare",
+          "stringr::str_detect"
+        ],
+        "seconds": 6.78,
+        "tokens": 159,
+        "corrections": 0,
+        "findings": [],
+        "text": "To test whether two strings are equal, ignoring case, you can use the `str_equal` function from the `stringr` package. This function uses Unicode canonicalization and optionally ignores case, as specified by the `ignore_case` argument.\n\n### R Code:\n```r\nlibrary(stringr)\n\n# Example strings\nstr1 <- \"Hello\"\nstr2 <- \"HELLO\"\n\n# Test equality ignoring case\nstr_equal(str1, str2)\n```\n\n### Explanation:\n- `str_equal` compares two strings and returns `TRUE` if they are equal, ignoring case.\n- The `ignore_case` argument controls whether the comparison is case-insensitive.\n\n### Documentation Cited:\n- `str_equal` function is from `stringr` package [stringr::str_equal]."
+      }
+    },
+    {
+      "package": "data.table",
+      "since": "1.12.8",
+      "question": "In data.table, what is the vectorised alternative to nested fifelse() calls, i.e. if / else if / else?",
+      "docs": [
+        "fcase"
+      ],
+      "mentions": [
+        "fcase("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 10.94,
+        "tokens": 310,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "data.table",
+            "package": "data.table",
+            "line": 2,
+            "message": "`data.table()` is in data.table, which the code never attaches: library(data.table)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "mutate",
+            "package": "dplyr",
+            "line": 5,
+            "message": "`mutate()` is in dplyr, which the code never attaches: library(dplyr)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "case_when",
+            "package": "dplyr",
+            "line": 5,
+            "message": "`case_when()` is in dplyr, which the code never attaches: library(dplyr)."
+          }
+        ],
+        "text": "In `data.table`, the vectorized alternative to nested `ifelse()` calls is `ifelse()` itself, but it is already vectorized. However, if you need to handle multiple conditions in a single call, you can use `case_when()` or `ifelse()` with a vector of conditions.\n\nFor example:\n\n```r\n# Example using case_when\ndt <- data.table(x = 1:5, y = 1:5)\n\ndt <- dt %>%\n  mutate(z = case_when(\n    x == 1 & y == 1 -> \"A\",\n    x == 2 & y == 2 -> \"B\",\n    x == 3 & y == 3 -> \"C\",\n    x == 4 & y == 4 -> \"D\",\n    x == 5 & y == 5 -> \"E\"\n  ))\n\n# Example using ifelse\ndt <- dt %>%\n  mutate(z = ifelse(x == 1 & y == 1, \"A\", \n                     ifelse(x == 2 & y == 2, \"B\", \n                            ifelse(x == 3 & y == 3, \"C\", \n                                   ifelse(x == 4 & y == 4, \"D\", \"E\")))))\n```\n\n### Summary:\n- `case_when()` is more readable and efficient for multiple conditions.\n- `ifelse()` is vectorized but less readable for multiple conditions.\n\nUse `case_when()` for clarity and performance in `data.table`."
+      },
+      "with_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [
+          "data.table::fifelse",
+          "dplyr::if_else"
+        ],
+        "seconds": 9.9,
+        "tokens": 228,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "fifelse",
+            "package": "data.table",
+            "line": 6,
+            "message": "`fifelse()` is in data.table, which the code never attaches: library(data.table)."
+          }
+        ],
+        "text": "In `data.table`, the vectorised alternative to nested `fifelse()` calls (i.e., `if / else if / else`) is `fifelse()` itself. `fifelse()` is designed to handle multiple conditions in a vectorised manner, similar to `dplyr::if_else()`.\n\n### Example:\n```r\n# Nested ifelse\nx <- c(1, 2, 3, 4, 5)\nresult <- ifelse(x > 3, \"high\", ifelse(x > 2, \"medium\", \"low\"))\n\n# Equivalent using fifelse\nresult <- fifelse(x > 3, \"high\", x > 2, \"medium\", \"low\")\n```\n\n### Documentation:\n- `fifelse()` is described in the `data.table::fifelse` documentation [data.table::fifelse].\n- It supports vectorised conditions and handles multiple `yes` and `no` arguments in a single call.\n\nThus, `fifelse()` is the vectorised alternative to nested `fifelse()` calls in `data.table`."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 22.62,
+        "tokens": 624,
+        "corrections": 1,
+        "findings": [],
+        "text": "Here is the corrected answer with all necessary packages attached:\n\n```r\nlibrary(data.table)\nlibrary(dplyr)\n\n# Example using case_when\ndt <- data.table(x = 1:5, y = 1:5)\n\ndt <- dt %>%\n  mutate(z = case_when(\n    x == 1 & y == 1 -> \"A\",\n    x == 2 & y == 2 -> \"B\",\n    x == 3 & y == 3 -> \"C\",\n    x == 4 & y == 4 -> \"D\",\n    x == 5 & y == 5 -> \"E\"\n  ))\n\n# Example using ifelse\ndt <- dt %>%\n  mutate(z = ifelse(x == 1 & y == 1, \"A\", \n                     ifelse(x == 2 & y == 2, \"B\", \n                            ifelse(x == 3 & y == 3, \"C\", \n                                   ifelse(x == 4 & y == 4, \"D\", \"E\")))))\n\n# Summary\n# - `case_when()` is more readable and efficient for multiple conditions.\n# - `ifelse()` is vectorized but less readable for multiple conditions.\n# Use `case_when()` for clarity and performance in `data.table`.\n```\n\n### Summary:\n- `case_when()` is more readable and efficient for multiple conditions.\n- `ifelse()` is vectorized but less readable for multiple conditions.\n\nUse `case_when()` for clarity and performance in `data.table`."
+      },
+      "with_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [
+          "data.table::fifelse",
+          "dplyr::if_else"
+        ],
+        "seconds": 32.63,
+        "tokens": 738,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "fifelse",
+            "package": "data.table",
+            "line": 6,
+            "message": "`fifelse()` is in data.table, which the code never attaches: library(data.table)."
+          }
+        ],
+        "text": "In `data.table`, the vectorised alternative to nested `fifelse()` calls (i.e., `if / else if / else`) is `fifelse()` itself. `fifelse()` is designed to handle multiple conditions in a vectorised manner, similar to `dplyr::if_else()`.\n\n### Example:\n```r\n# Nested ifelse\nx <- c(1, 2, 3, 4, 5)\nresult <- ifelse(x > 3, \"high\", ifelse(x > 2, \"medium\", \"low\"))\n\n# Equivalent using fifelse\nresult <- fifelse(x > 3, \"high\", x > 2, \"medium\", \"low\")\n```\n\n### Documentation:\n- `fifelse()` is described in the `data.table::fifelse` documentation [data.table::fifelse].\n- It supports vectorised conditions and handles multiple `yes` and `no` arguments in a single call.\n\nThus, `fifelse()` is the vectorised alternative to nested `fifelse()` calls in `data.table`."
+      }
+    },
+    {
+      "package": "data.table",
+      "since": "1.15.0",
+      "question": "In data.table, is there a 'not in' operator, the opposite of %in%?",
+      "docs": [
+        "%notin%"
+      ],
+      "mentions": [
+        "%notin%"
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 5.31,
+        "tokens": 154,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `data.table`, there is no direct equivalent to the `%in%` operator for `not in`. However, you can achieve the same effect using the `!` operator in combination with `==`:\n\n```r\nlibrary(data.table)\n\n# Example data\ndt <- data.table(\n  x = c(1, 2, 3, 4, 5)\n)\n\n# Use ! == to exclude values\ndt[!x %in% c(2, 4)]\n```\n\nThis will return:\n\n```\n  x\n1 1\n2 3\n3 5\n```\n\nSo, the equivalent of `not in` is `!x %in% c(2, 4)` in this context."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "%notin%"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "data.table::notin",
+          "data.table::between",
+          "data.table::data.table-package"
+        ],
+        "seconds": 8.2,
+        "tokens": 198,
+        "corrections": 0,
+        "findings": [],
+        "text": "Yes, in `data.table`, there is a `notin` operator, which is the logical inverse of `%in%`. It checks whether an element is absent from a vector.\n\n### Example:\n```r\nx <- c(1, 2, 3)\ntable <- c(2, 3, 4)\nx %notin% table  # Returns: FALSE, FALSE, TRUE\n```\n\n### Documentation:\nThe `notin` operator is described in the documentation for `data.table::notin` [data.table::notin] and is used to check if an element is not present in a vector [data.table::notin].\n\n```r\n# Example usage\nx <- c(1, 2, 3)\ntable <- c(2, 3, 4)\nx %notin% table\n```\n\nThus, the answer is: Yes, there is a `notin` operator in `data.table`, which is the opposite of `%in%`."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 5.31,
+        "tokens": 154,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `data.table`, there is no direct equivalent to the `%in%` operator for `not in`. However, you can achieve the same effect using the `!` operator in combination with `==`:\n\n```r\nlibrary(data.table)\n\n# Example data\ndt <- data.table(\n  x = c(1, 2, 3, 4, 5)\n)\n\n# Use ! == to exclude values\ndt[!x %in% c(2, 4)]\n```\n\nThis will return:\n\n```\n  x\n1 1\n2 3\n3 5\n```\n\nSo, the equivalent of `not in` is `!x %in% c(2, 4)` in this context."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "%notin%"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "data.table::notin",
+          "data.table::between",
+          "data.table::data.table-package"
+        ],
+        "seconds": 8.2,
+        "tokens": 198,
+        "corrections": 0,
+        "findings": [],
+        "text": "Yes, in `data.table`, there is a `notin` operator, which is the logical inverse of `%in%`. It checks whether an element is absent from a vector.\n\n### Example:\n```r\nx <- c(1, 2, 3)\ntable <- c(2, 3, 4)\nx %notin% table  # Returns: FALSE, FALSE, TRUE\n```\n\n### Documentation:\nThe `notin` operator is described in the documentation for `data.table::notin` [data.table::notin] and is used to check if an element is not present in a vector [data.table::notin].\n\n```r\n# Example usage\nx <- c(1, 2, 3)\ntable <- c(2, 3, 4)\nx %notin% table\n```\n\nThus, the answer is: Yes, there is a `notin` operator in `data.table`, which is the opposite of `%in%`."
+      }
+    },
+    {
+      "package": "data.table",
+      "since": "1.15.0",
+      "question": "In data.table, how do I add or update columns by reference with a function-call syntax instead of the := operator?",
+      "docs": [
+        "let"
+      ],
+      "mentions": [
+        "let("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 10.01,
+        "tokens": 288,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `data.table`, you can add or update columns by reference using the `:=` operator, but if you want to use a function-call syntax (e.g., `f`), you can use the `:=` operator with a function that returns a value, or use the `:=` operator with a function that modifies the data table.\n\nHere's an example of adding a column by reference using a function:\n\n```r\nlibrary(data.table)\n\n# Create a data table\ndt <- data.table(\n  x = 1:10,\n  y = rnorm(10)\n)\n\n# Define a function to add a new column\nadd_column <- function(dt, new_col, value) {\n  dt[, new_col := value]\n}\n\n# Add a new column by reference\nadd_column(dt, \"z\", dt$x * 2)\n\n# View the result\ndt\n```\n\nThis will add a new column `z` to `dt` where `z = x * 2`.\n\nIf you want to use a function-call syntax (e.g., `f`), you can use the `:=` operator with a function that returns a value:\n\n```r\n# Define a function that returns a value\nf <- function(x) x * 2\n\n# Add a new column by reference using a function\ndt[, z := f(x)]\n```\n\nThis is equivalent to the previous example."
+      },
+      "with_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "data.table:::="
+        ],
+        "seconds": 10.89,
+        "tokens": 243,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": ":=",
+            "package": "data.table",
+            "line": 7,
+            "message": "`:=()` is in data.table, which the code never attaches: library(data.table)."
+          }
+        ],
+        "text": "In `data.table`, you can use the **functional form** of the `:=` operator to add or update columns by reference using a function-call syntax. This is done by specifying the `:=` operator in the `Functional form` section of the `Usage` description.\n\n### Example:\n```r\n# Define a function\nmy_func <- function(x) {\n  x + 1\n}\n\n# Use the functional form of := with a function\nDT[i, `:=`(col1 = my_func(col2), col2 = col3), by = colA]\n```\n\n### Explanation:\n- The `:=` operator in the functional form allows you to define multiple columns to be updated by reference.\n- The `=` operator is used to assign values, and the function `my_func` is applied to the right-hand side.\n- This syntax is equivalent to:\n  ```r\n  DT[i, col1 := my_func(col2), col2 := col3, by = colA]\n  ```\n\n### Documentation Reference:\n- The functional form of `:=` is described in the `Usage` section of the `data.table:::=` documentation [data.table:::=]."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 10.01,
+        "tokens": 288,
+        "corrections": 0,
+        "findings": [],
+        "text": "In `data.table`, you can add or update columns by reference using the `:=` operator, but if you want to use a function-call syntax (e.g., `f`), you can use the `:=` operator with a function that returns a value, or use the `:=` operator with a function that modifies the data table.\n\nHere's an example of adding a column by reference using a function:\n\n```r\nlibrary(data.table)\n\n# Create a data table\ndt <- data.table(\n  x = 1:10,\n  y = rnorm(10)\n)\n\n# Define a function to add a new column\nadd_column <- function(dt, new_col, value) {\n  dt[, new_col := value]\n}\n\n# Add a new column by reference\nadd_column(dt, \"z\", dt$x * 2)\n\n# View the result\ndt\n```\n\nThis will add a new column `z` to `dt` where `z = x * 2`.\n\nIf you want to use a function-call syntax (e.g., `f`), you can use the `:=` operator with a function that returns a value:\n\n```r\n# Define a function that returns a value\nf <- function(x) x * 2\n\n# Add a new column by reference using a function\ndt[, z := f(x)]\n```\n\nThis is equivalent to the previous example."
+      },
+      "with_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": 1,
+        "sources": [
+          "data.table:::="
+        ],
+        "seconds": 56.23,
+        "tokens": 1173,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": ":=",
+            "package": "data.table",
+            "line": 7,
+            "message": "`:=()` is in data.table, which the code never attaches: library(data.table)."
+          }
+        ],
+        "text": "In `data.table`, you can use the **functional form** of the `:=` operator to add or update columns by reference using a function-call syntax. This is done by specifying the `:=` operator in the `Functional form` section of the `Usage` description.\n\n### Example:\n```r\n# Define a function\nmy_func <- function(x) {\n  x + 1\n}\n\n# Use the functional form of := with a function\nDT[i, `:=`(col1 = my_func(col2), col2 = col3), by = colA]\n```\n\n### Explanation:\n- The `:=` operator in the functional form allows you to define multiple columns to be updated by reference.\n- The `=` operator is used to assign values, and the function `my_func` is applied to the right-hand side.\n- This syntax is equivalent to:\n  ```r\n  DT[i, col1 := my_func(col2), col2 := col3, by = colA]\n  ```\n\n### Documentation Reference:\n- The functional form of `:=` is described in the `Usage` section of the `data.table:::=` documentation [data.table:::=]."
+      }
+    },
+    {
+      "package": "httr2",
+      "since": "1.0.0",
+      "question": "In httr2, how do I perform a list of requests in parallel?",
+      "docs": [
+        "req_perform_parallel"
+      ],
+      "mentions": [
+        "req_perform_parallel("
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 4.3,
+        "tokens": 128,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "parallel",
+            "package": "lattice",
+            "line": 7,
+            "message": "`parallel()` is in lattice, which the code never attaches: library(lattice)."
+          }
+        ],
+        "text": "In `httr2`, you can perform a list of requests in parallel using the `parallel` function from the `httr` package. Here's an example:\n\n```r\nlibrary(httr)\n\n# Define a list of URLs\nurls <- c(\"https://example.com\", \"https://example.org\", \"https://example.net\")\n\n# Perform parallel requests\nresults <- parallel(urls)\n\n# Print results\nprint(results)\n```\n\nThis will send the requests in parallel and return the results in a list. Make sure to install `httr` if not already installed:\n\n```r\ninstall.packages(\"httr\")\n```"
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "req_perform_parallel("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "httr2::req_perform_parallel"
+        ],
+        "seconds": 12.15,
+        "tokens": 290,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "req_url_path",
+            "package": "httr2",
+            "line": 3,
+            "message": "`req_url_path()` is in httr2, which the code never attaches: library(httr2)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "req_perform_parallel",
+            "package": "httr2",
+            "line": 10,
+            "message": "`req_perform_parallel()` is in httr2, which the code never attaches: library(httr2)."
+          }
+        ],
+        "text": "In `httr2`, you can perform a list of requests in parallel using the `req_perform_parallel()` function. This function allows you to submit multiple requests at once and manage their execution, including handling errors and displaying a progress bar.\n\n### Key Parameters:\n- `reqs`: A list of requests.\n- `paths`: Optional character vector of paths to save responses to disk.\n- `on_error`: Specifies what to do with errors. Options are `\"stop\"`, `\"return\"`, or `\"continue\"`.\n- `progress`: A logical value indicating whether to display a progress bar.\n- `max_active`: Maximum number of concurrent requests.\n\n### Example:\n```r\n# Example usage\nreqs <- list(\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\")\n)\n\n# Perform parallel requests\nresps <- req_perform_parallel(reqs)\n```\n\n### Notes:\n- The function assumes `req_throttle()` is used to limit the number of concurrent requests.\n- It does not respect the `max_tries` argument from `req_retry()`.\n\n### Citation:\n[httr2::req_perform_parallel] (httr2 1.3.0) [stats::lm]"
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 18.34,
+        "tokens": 516,
+        "corrections": 2,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "parallel",
+            "package": "lattice",
+            "line": 7,
+            "message": "`parallel()` is in lattice, which the code never attaches: library(lattice)."
+          }
+        ],
+        "text": "In `httr2`, you can perform a list of requests in parallel using the `parallel` function from the `httr` package. Here's an example:\n\n```r\nlibrary(httr)\n\n# Define a list of URLs\nurls <- c(\"https://example.com\", \"https://example.org\", \"https://example.net\")\n\n# Perform parallel requests\nresults <- parallel(urls)\n\n# Print results\nprint(results)\n```\n\nThis will send the requests in parallel and return the results in a list. Make sure to install `httr` if not already installed:\n\n```r\ninstall.packages(\"httr\")\n```"
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "req_perform_parallel("
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "httr2::req_perform_parallel"
+        ],
+        "seconds": 27.31,
+        "tokens": 624,
+        "corrections": 1,
+        "findings": [],
+        "text": "To perform a list of requests in parallel using `httr2`, you need to ensure the package is properly loaded. Here's the corrected answer with the necessary code:\n\n### Corrected Answer:\n\nIn `httr2`, you can perform a list of requests in parallel using the `req_perform_parallel()` function. This function allows you to submit multiple requests at once and manage their execution, including handling errors and displaying a progress bar.\n\n### Key Parameters:\n- `reqs`: A list of requests.\n- `paths`: Optional character vector of paths to save responses to disk.\n- `on_error`: Specifies what to do with errors. Options are `\"stop\"`, `\"return\"`, or `\"continue\"`.\n- `progress`: A logical value indicating whether to display a progress bar.\n- `max_active`: Maximum number of concurrent requests.\n\n### Example:\n```r\nlibrary(httr2)\n\n# Example usage\nreqs <- list(\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\"),\n  request_base |> req_url_path(\"/delay/0.5\")\n)\n\n# Perform parallel requests\nresps <- req_perform_parallel(reqs)\n```\n\n### Notes:\n- The function assumes `req_throttle()` is used to limit the number of concurrent requests.\n- It does not respect the `max_tries` argument from `req_retry()`.\n\n### Citation:\n[httr2::req_perform_parallel] (httr2 1.3.0) [stats::lm]"
+      }
+    },
+    {
+      "package": "httr2",
+      "since": "0.1.0",
+      "question": "In httr2, how do I make a request retry automatically on transient errors, up to 3 attempts?",
+      "docs": [
+        "req_retry"
+      ],
+      "mentions": [
+        "req_retry(",
+        "max_tries"
+      ],
+      "without_rag": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 7.94,
+        "tokens": 230,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "unknown_function",
+            "function": "retry",
+            "package": null,
+            "line": 5,
+            "message": "`retry()` does not exist in any installed package. Similar functions that exist: `try()`, `return()`, `pretty()`."
+          },
+          {
+            "problem": "unknown_function",
+            "function": "POST",
+            "package": null,
+            "line": 6,
+            "message": "`POST()` does not exist in any installed package."
+          },
+          {
+            "problem": "unknown_function",
+            "function": "status_code",
+            "package": null,
+            "line": 7,
+            "message": "`status_code()` does not exist in any installed package."
+          }
+        ],
+        "text": "In `httr2`, you can use the `retry` function from the `httr` package to automatically retry requests on transient errors. Here's how to use it:\n\n```r\nlibrary(httr)\n\n# Define a function to make a request with retry\nretry_request <- function(url, method = \"GET\") {\n  retry(3, function() {\n    response <- POST(url, body = list(method = method), encode = \"json\")\n    if (status_code(response) == 200) {\n      return(response)\n    } else {\n      stop(\"Request failed with status code:\", status_code(response))\n    }\n  })\n}\n\n# Example usage\nretry_request(\"https://example.com/api/data\")\n```\n\n### Explanation:\n- `retry(3, ...)`: Attempts 3 times with a maximum of 3 retries.\n- The inner function checks the response status code. If it's 200 (success), returns the response; otherwise, stops with an error.\n- This handles transient errors like network issues or server errors.\n\nLet me know if you want to handle specific error codes or retry logic."
+      },
+      "with_rag": {
+        "correct": true,
+        "found": [
+          "req_retry(",
+          "max_tries"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "httr2::req_retry"
+        ],
+        "seconds": 12.91,
+        "tokens": 302,
+        "corrections": 0,
+        "findings": [
+          {
+            "problem": "missing_library",
+            "function": "resp_status",
+            "package": "httr2",
+            "line": 5,
+            "message": "`resp_status()` is in httr2, which the code never attaches: library(httr2)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "request",
+            "package": "httr2",
+            "line": 18,
+            "message": "`request()` is in httr2, which the code never attaches: library(httr2)."
+          },
+          {
+            "problem": "missing_library",
+            "function": "req_retry",
+            "package": "httr2",
+            "line": 19,
+            "message": "`req_retry()` is in httr2, which the code never attaches: library(httr2)."
+          }
+        ],
+        "text": "To make a request retry automatically on transient errors up to 3 attempts in `httr2`, you can use the `req_retry()` function with the appropriate arguments. Here's how:\n\n### R Code:\n```r\nlibrary(httr)\n\n# Define a function to check if a response is transient\nis_transient <- function(resp) {\n  resp_status(resp) %in% c(429, 500, 503)\n}\n\n# Define a backoff function for up to 3 attempts\nbackoff <- function(tries) {\n  if (tries < 3) {\n    10 * tries  # Delay increases with attempts\n  } else {\n    60  # Maximum delay of 60 seconds\n  }\n}\n\n# Make a request with automatic retry on transient errors up to 3 attempts\nrequest(\"http://example.com\") |>\n  req_retry(\n    is_transient = is_transient,\n    max_tries = 3,\n    backoff = backoff\n  )\n```\n\n### Explanation:\n- `is_transient` checks if the response is a transient error (e.g., 429, 500, 503).\n- `max_tries = 3` limits the number of retry attempts to 3.\n- `backoff = backoff` defines the delay between retries, increasing with each attempt.\n\nThis setup ensures the request retries automatically on transient errors up to 3 times."
+      },
+      "without_rag_verified": {
+        "correct": false,
+        "found": [],
+        "retrieval_rank": null,
+        "sources": [],
+        "seconds": 38.25,
+        "tokens": 1049,
+        "corrections": 2,
+        "findings": [],
+        "text": "In `httr2`, the `GET()` and `POST()` functions are not available. Instead, we use `httr::GET()` and `httr::POST()` to make requests. Additionally, `status_code()` is not available in `httr2`; we use `http_response$status_code` to check the response status.\n\nHere's the corrected and improved version of the code with all issues resolved:\n\n```r\nlibrary(httr)\n\n# Define a function to make a request with retry\nretry_request <- function(url, method = \"GET\", max_retries = 3) {\n  for (i in 1:max_retries) {\n    response <- try({\n      # Make the request\n      if (method == \"GET\") {\n        httr::GET(url, encode = \"json\")\n      } else {\n        httr::POST(url, body = list(method = method), encode = \"json\")\n      }\n    }, silent = TRUE)\n    \n    if (class(response) == \"try\") {\n      # If the request was successful\n      if (http_response$status_code(response) == 200) {\n        return(response)\n      } else {\n        # If there was an error, retry\n        if (i < max_retries) {\n          warning(\"Attempted retry #\", i, \"to retrieve data from\", url)\n        } else {\n          stop(\"Maximum retries reached. Request failed.\")\n        }\n      }\n    } else {\n      # If the request was successful\n      return(response)\n    }\n  }\n}\n\n# Example usage\nretry_request(\"https://example.com/api/data\")\n```\n\n### Explanation:\n- `httr::GET()` and `httr::POST()` are used to make requests.\n- `http_response$status_code` is used to check the response status.\n- The loop attempts the request up to `max_retries` times.\n- If the response is 200 (success), it returns the response; otherwise, it retries (if not at max attempts).\n\nThis approach handles transient errors like network issues or server errors without requiring a dedicated `retry()` function."
+      },
+      "with_rag_verified": {
+        "correct": true,
+        "found": [
+          "req_retry(",
+          "max_tries"
+        ],
+        "retrieval_rank": 1,
+        "sources": [
+          "httr2::req_retry"
+        ],
+        "seconds": 40.12,
+        "tokens": 922,
+        "corrections": 2,
+        "findings": [],
+        "text": "To make a request retry automatically on transient errors up to 3 attempts in `httr2`, use `req_retry()` with the appropriate arguments. Here's the corrected R code, addressing the package attachment issues:\n\n```r\nlibrary(httr2)\n\n# Define a function to check if a response is transient\nis_transient <- function(resp) {\n  resp_status(resp) %in% c(429, 500, 503)\n}\n\n# Define a backoff function for up to 3 attempts\nbackoff <- function(tries) {\n  if (tries < 3) {\n    10 * tries  # Delay increases with attempts\n  } else {\n    60  # Maximum delay of 60 seconds\n  }\n}\n\n# Make a request with automatic retry on transient errors up to 3 attempts\nrequest(\"http://example.com\") |>\n  req_retry(\n    is_transient = is_transient,\n    max_tries = 3,\n    backoff = backoff\n  )\n```\n\n### Explanation:\n- `is_transient` checks if the response is a transient error (e.g., 429, 500, 503).\n- `max_tries = 3` limits the number of retry attempts to 3.\n- `backoff = backoff` defines the delay between retries, increasing with each attempt.\n\nThe code correctly attaches the necessary packages (`httr2`) and uses the `req_retry()` function as described in the documentation."
+      }
+    }
+  ]
+}

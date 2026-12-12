@@ -17,7 +17,8 @@ from rag.retrieval.search import format_hit, search
 from rag.services.http import ServiceError
 from rag.services.ollama import OllamaEmbedder, OllamaLLM
 from rag.services.qdrant import QdrantPackageRegistry, QdrantStore, signature_records
-from rag.verification.check import load_installed
+from rag.verification.check import Installed, load_installed
+from rag.verification.loop import verify
 
 log = logging.getLogger(__name__)
 
@@ -64,17 +65,38 @@ def cmd_search(args, settings: Settings) -> int:
     return 0
 
 
+def _installed(settings: Settings) -> Installed:
+    """The signatures of every indexed package: what the code of answers is checked against."""
+    registry = QdrantPackageRegistry(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
+    packages = {p for lib in registry.libraries() for p in registry.indexed(lib.library)}
+    signatures = signature_records(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
+    installed = load_installed(signatures, packages)
+    log.info("checking code against %d packages, %d signatures", len(installed.exports), len(installed.signatures))
+    return installed
+
+
 def cmd_ask(args, settings: Settings) -> int:
-    """Answer a question with the local model; --no-rag: without the documentation, to compare."""
+    """Answer a question with the local model; --no-rag: without the documentation, to compare;
+    --verify: check the answer's code and let the model correct it."""
+    llm = OllamaLLM(settings.ollama_url, settings.llm_model)
     result = answer(
         args.question,
-        llm=OllamaLLM(settings.ollama_url, settings.llm_model),
+        llm=llm,
         embedder=_embedder(settings),
         store=_store(settings),
         use_rag=not args.no_rag,
         k=args.k,
         package=args.package,
     )
+    if args.verify:
+        verified = verify(result, llm=llm, installed=_installed(settings))
+        for number, attempt in enumerate(verified.attempts[:-1], start=1):
+            print(f"--- attempt {number}: {len(attempt.findings)} problems, given back to the model:")
+            for finding in attempt.findings:
+                print(f"    - {finding.message}")
+        problems = len(min(verified.attempts, key=lambda a: len(a.findings)).findings)
+        print(f"--- answer ({verified.corrections} corrections; {problems} problems left):\n")
+        result = verified.answer
     print(result.text)
     print()
     if result.used_rag:
@@ -109,7 +131,11 @@ def cmd_evaluate(args, settings: Settings) -> int:
 def cmd_compare(args, settings: Settings) -> int:
     """Ask every question of a set with and without RAG; print a table, save every answer."""
     cases = answers.load_answer_cases(Path(args.cases))
-    llm, embedder, store = OllamaLLM(settings.ollama_url, settings.llm_model), _embedder(settings), _store(settings)
+    # reproducible: each answer computed from scratch, so it does not depend on the order of questions
+    llm = OllamaLLM(settings.ollama_url, settings.llm_model, reproducible=True)
+    llm.unload()  # and from a freshly loaded model, whatever it served before (ADR 31)
+    log.info("compare: %s unloaded, so the run starts from a freshly loaded model", settings.llm_model)
+    embedder, store = _embedder(settings), _store(settings)
 
     def ask(question: str, use_rag: bool):
         return answer(question, llm=llm, embedder=embedder, store=store, use_rag=use_rag, k=args.k)
@@ -121,21 +147,18 @@ def cmd_compare(args, settings: Settings) -> int:
             "correct" if result.without_rag.correct else "wrong", "correct" if result.with_rag.correct else "wrong",
         )  # fmt: skip
 
-    # The code of the answers is checked against the signatures of every indexed package.
-    registry = QdrantPackageRegistry(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
-    packages = {p for lib in registry.libraries() for p in registry.indexed(lib.library)}
-    signatures = signature_records(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
-    installed = load_installed(signatures, packages)
-    log.info(
-        "compare: checking code against %d packages, %d signatures", len(installed.exports), len(installed.signatures)
-    )
+    installed = _installed(settings)
+
+    def verified(first):
+        return verify(first, llm=llm, installed=installed)
 
     started = time.perf_counter()
-    results = answers.compare(cases, ask, installed, progress)
+    results = answers.compare(cases, ask, installed, progress, verify=None if args.no_verify else verified)
     summary = answers.summary(results)
     run = {
         "question_set": args.cases,
         "model": settings.llm_model,
+        "processor": llm.processor(),  # where the model ran: speed and exact answers depend on it
         "embedding_model": settings.embedding_model,
         "k": args.k,
         "seconds": round(time.perf_counter() - started, 1),
@@ -148,19 +171,16 @@ def cmd_compare(args, settings: Settings) -> int:
 
     print(answers.table(results))
     print()
-    print(
-        f"{summary['questions']} questions, {settings.llm_model}, k={args.k} | correct without RAG "
-        f"{summary['correct_without_rag']:.0%}, with RAG {summary['correct_with_rag']:.0%} | documentation "
-        f"retrieved {summary['docs_retrieved']:.0%} | seconds per answer: "
-        f"{summary['seconds_per_answer_without_rag']:.1f} without, {summary['seconds_per_answer_with_rag']:.1f} with"
-    )
-    print(
-        f"answers with a hallucinated function or argument: {summary['hallucinating_without_rag']:.0%} without RAG, "
-        f"{summary['hallucinating_with_rag']:.0%} with | missing library(): "
-        f"{summary['missing_library_without_rag']:.0%} without, {summary['missing_library_with_rag']:.0%} with | "
-        f"code that does not parse: {summary['unparsable_without_rag']:.0%} without, "
-        f"{summary['unparsable_with_rag']:.0%} with"
-    )
+    print(f"{summary['questions']} questions, {settings.llm_model}, k={args.k}; "
+          f"documentation retrieved for {summary['docs_retrieved']:.0%}")  # fmt: skip
+    print("| mode | correct | hallucinating | missing library() | unparsable | corrections/answer | s/answer |")
+    print("|---|---|---|---|---|---|---|")
+    for mode in summary["modes"]:
+        print(
+            f"| {answers.SHORT[mode]} | {summary[f'correct_{mode}']:.0%} | {summary[f'hallucinating_{mode}']:.0%} | "
+            f"{summary[f'missing_library_{mode}']:.0%} | {summary[f'unparsable_{mode}']:.0%} | "
+            f"{summary[f'corrections_per_answer_{mode}']:.1f} | {summary[f'seconds_per_answer_{mode}']:.1f} |"
+        )
     print(f"Every answer: {out}")
     return 0
 
@@ -241,6 +261,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-rag", action="store_true", help="without the documentation, to compare")
     p.add_argument("-k", type=int, default=5, help="chunks of documentation given to the model")
     p.add_argument("--package", help="only documentation of this package")
+    p.add_argument("--verify", action="store_true", help="check the answer's code; the model corrects what is wrong")
     p.set_defaults(run=cmd_ask)
 
     p = commands.add_parser("evaluate", help="measure retrieval quality on a question set")
@@ -254,6 +275,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cases", default="eval/answers/versions.json", help="JSON question set")
     p.add_argument("-k", type=int, default=5, help="chunks of documentation given to the model")
     p.add_argument("--out", default="results", help="folder for the JSON with every answer")
+    p.add_argument("--no-verify", action="store_true", help="only without/with RAG, no verified modes (faster)")
     p.set_defaults(run=cmd_compare)
 
     p = commands.add_parser("inspect", help="show the stored chunks of one help topic")

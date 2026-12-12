@@ -70,12 +70,28 @@ The largest packages dominate the first sync (`stats` 1158 chunks ≈ 5 min, `ut
 Still open:
 - [x] Host mode live: base R and the personal library; install and remove a package → sync, timed
 - [ ] Check `init.ps1` and the whole flow on Windows; check the flow on macOS
-- [ ] GPU vs CPU, measured under the same power conditions: embedding (chunks/s) and generation
-      (tokens/s, seconds per answer in `make compare`), and whether the answers stay identical.
-      Ready: `make doctor` checks whether Docker can use the card, and `init` starts on it when it
-      can. First try on battery: the GTX 1660 Ti stayed in power state P5 (memory at 810 MHz), so it
-      was no faster than the CPU (3.6 vs 3.3 chunks/s; 13 vs 26 tokens/s). It has to be repeated on
-      the charger, with the CPU measured again under the same profile
+- [x] GPU vs CPU, on the charger, the same power profile (balanced), NVIDIA GTX 1660 Ti 6 GB vs the
+      laptop's CPU (8 threads):
+
+      | | CPU | GPU | Gain |
+      |---|---|---|---|
+      | embedding (the same 300 chunks) | 3.3 chunks/s | 6.8 chunks/s | 2× |
+      | generation (qwen3:1.7b) | 28 tokens/s | 136 tokens/s | 4.9× |
+      | `make compare`, four modes, 15 questions | 8 min 10 s | 2 min 22 s | 3.5× |
+      | seconds per answer, RAG + verification | 15.7 | 3.0 | 5.2× |
+
+      - Embedding gains less: the model is small, and with batches of 50 the requests take a large
+        share of the time.
+      - On battery the card stays in power state P5 (memory at 810 MHz) and is no faster than the
+        CPU. Speed measurements need the charger.
+      - Runs: CPU `results/compare-versions-20261212-091609Z.json`; GPU `...-092713Z.json` and
+        `...-092952Z.json` (from now on each run records its processor itself).
+      - Reproducibility ([ADR 31](decisions.md#adr-31)): two GPU runs gave the same 60 answers, and so
+        do runs on the CPU. Between CPU and GPU the texts differ (different arithmetic), but the
+        "correct" verdict was the same for all 60, and so were the shares of correct answers.
+      - The hallucination share without RAG was 27% on the CPU and 13% on the GPU, i.e. 4 answers vs 2
+        out of 15: with 15 questions, a few answers move such a share a lot. One more reason for
+        the larger question set of M4.
 
 **Gain:** sync time — full re-index vs package level vs package + chunk level; where the bottleneck
 is (R extraction, transport, embedding): embedding.
@@ -149,10 +165,27 @@ project apart (installed versions); the supervisor's decisions on methodology be
       | answers missing a `library()` call | 3 / 15 | 8 / 15 |
       | code that does not parse (console output aside) | 0 / 15 | 0 / 15 |
 
-      All 30 answers are identical to those of the first run two weeks earlier: with temperature 0
-      and a fixed seed, a run can be repeated exactly ([ADR 27](decisions.md#adr-27))
-- [ ] Verification loop: syntax → calls → do they exist in the installed version → (later) grounded
-      in the context; a correction with the concrete error, at most N attempts
+      All 30 answers are identical to those of the first run two weeks earlier. That held because
+      both runs had the same history of requests; since [ADR 31](decisions.md#adr-31) every answer is
+      computed from scratch, so a run no longer depends on what ran before it
+- [x] Verification loop: syntax → calls → do they exist in the installed version; a correction with
+      the concrete problem and what exists instead, at most 2 corrections; the best attempt is kept
+      ([ADR 30](decisions.md#adr-30)); `rag ask --verify`
+- [x] `make compare` with four modes: without/with RAG × without/with verification (11 min 12 s on
+      CPU, reproducible per [ADR 31](decisions.md#adr-31), `results/compare-versions-20261212-082316Z.json`):
+
+      | Mode | Correct | Hallucinating | Missing `library()` | Corrections/answer | Seconds/answer |
+      |---|---|---|---|---|---|
+      | without RAG | 0% | 33% | 20% | — | 8.7 |
+      | with RAG | 73% | 0% | 47% | — | 10.9 |
+      | without RAG + verification | 0% | 13% | 0% | 0.7 | 16.3 |
+      | with RAG + verification | 73% | 0% | 0% | 0.5 | 16.4 |
+
+      - RAG makes answers correct and removes hallucinations; verification removes most remaining
+        problems but cannot make an answer correct.
+      - Left after verification without RAG: httr's `POST()`/`status_code()`, which have no
+        similarly named httr2 function (the model does not know the newer API at all), and an `in()`
+        whose suggested names (`sin()`, `min()`) were noise.
 - [ ] An API endpoint for questions (`POST /ask`); `rag ask` from the checkpoint as the CLI
 - [ ] MLflow Tracing: a trace of every question (retrieval, generation, verification)
 
@@ -162,7 +195,7 @@ project apart (installed versions); the supervisor's decisions on methodology be
 
 - [ ] A set of tasks with executable R code and expected results (`eval/answers/`)
 - [ ] Questions that depend on the package version (arguments added or removed between versions)
-- [ ] Comparison: without RAG / RAG / RAG + verification × several sizes of a local model
+- [ ] Comparison: the four modes (without/with RAG × without/with verification) × several sizes of a local model
 - [ ] MLflow Tracking for the runs; results also in `results/` (JSON, in git)
 
 **Gain:** how much RAG and verification raise the share of correct answers and reduce
@@ -213,10 +246,43 @@ hardware, less memory, faster).
 
 ## M8 — Writing
 
+## Deployment beyond the local one (optional, but a priority among the optional items)
+
+These are optional, but they matter: next after the main plan, they are the first to take up. The
+project runs locally, and that stays the main mode: no cloud service, and the user's code and
+list of packages never leave the computer ([goal.md](goal.md), [ADR 8](decisions.md#adr-8)). Two
+further ways to serve the same backend, if time allows. Neither replaces the local one.
+
+- [ ] **An MCP server.**
+  - What it is: MCP (Model Context Protocol) is an open standard by which AI assistants call
+    outside tools. Clients include Claude Desktop, Claude Code, Copilot in VS Code, Positron
+    Assistant, Cline and Continue.
+  - What it would expose: the service's abilities as tools, e.g. `search_r_docs` (documentation of
+    the installed versions) and `check_r_code` (calls checked against the installed signatures, with
+    what exists instead). Any MCP client would then gain them.
+  - Cost: a thin layer over what exists, in Python, in the `rag` container, with the official `mcp`
+    library.
+  - Limit: the model on the other side has to use tools well, which takes a larger model than
+    qwen3:1.7b. It answers a different question than the measured pipeline (the model decides when
+    to look things up), so it is a demo of reach, not a result.
+  - Related work: Posit's `mcptools` and `btw` already give MCP clients R documentation. They have
+    no index of versions, no sync and no checking of code.
+- [ ] **A remote server** (a university or team server, or a cloud machine).
+  - The code mostly allows it already: the service is in Docker behind HTTP, and the R client takes
+    the API address from `RAG_URL`.
+  - Still needed:
+    - authentication and HTTPS (today the API has none, because it listens on 127.0.0.1 only);
+    - an index per user (today all libraries share one, so users' packages would mix in search);
+    - backups of the volumes.
+  - Hosting cost, approximate: without a GPU, tens of dollars a month, but as slow as a laptop's
+    CPU. With a GPU running all the time, hundreds of dollars a month, less if it runs only when
+    used.
+  - Main cost: the user's code and packages leave the computer. It makes sense for a team that
+    shares a server it trusts, not as the default.
+
 ## Ideas (to consider, outside the plan)
 
 - Agentic RAG: the model calls tools itself (`search_docs`, `get_help`, `run_r`) — compared with the fixed pipeline.
-- An MCP server exposing the RAG to any MCP client.
 - Positron (Posit's IDE with VS Code-style extensions) instead of, or next to, the RStudio addin.
 - Watching library folders (polling) as another sync trigger.
 - Sending batches in parallel from the R client — only if measurements show it is the bottleneck

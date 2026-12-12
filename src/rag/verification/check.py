@@ -5,13 +5,14 @@ Each problem is structured -- what, where, what exists instead -- so it can be c
 compare`) and given back to the model as a correction (the loop, later).
 """
 
+import difflib
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from rag.retrieval.vector_store import VectorStore
-from rag.verification.calls import Kind, read_code, resolve
+from rag.verification.calls import DEFAULT_PACKAGES, Kind, read_code, resolve
 
 # A fenced code block of a Markdown answer: ```r, ```R, ```{r} or a bare ```.
 _BLOCK = re.compile(r"```[ \t]*(?:\{?[rR]\}?)?[ \t]*\n(.*?)```", re.DOTALL)
@@ -69,20 +70,36 @@ def accepts(signature: Signature, argument: str) -> bool:
     return len([a for a in signature.arguments if a.startswith(argument)]) == 1
 
 
+def similar_names(name: str, installed: Installed, packages: Iterable[str]) -> list[str]:
+    """Existing functions whose names are closest to `name`, from `packages` (those the code
+    attaches or names) and R's default packages -- where R itself would look -- or from every
+    installed package if the code attaches none: `str_case_equal` -> `str_equal`,
+    `any_duplicated` -> `anyDuplicated` (base). What a correction needs: not only what is wrong,
+    but what exists instead."""
+    named = [p for p in packages if p in installed.exports]
+    wanted = [*named, *(p for p in DEFAULT_PACKAGES if p in installed.exports)] if named else list(installed.exports)
+    candidates = sorted({f for p in wanted for f in installed.exports[p]})
+    return difflib.get_close_matches(name, candidates, n=3, cutoff=0.7)
+
+
 def check(code: str, installed: Installed) -> list[Finding]:
     """Every problem of the code, each once: str_case_equal() called five times is one
     hallucinated function (the first line it appears on is kept)."""
     findings = []
     if code.strip() and not read_code(code).parses:
         findings.append(Finding(Problem.SYNTAX, "", None, 0, "Some of the R code does not parse."))
+    attached = read_code(code).attached
     for r in resolve(code, installed.exports):
         if r.kind == Kind.UNKNOWN_FUNCTION:
             where = f"package {r.package}" if r.package else "any installed package"
+            similar = similar_names(r.name, installed, [r.package] if r.package else attached)
+            instead = f" Similar functions that exist: {', '.join(f'`{n}()`' for n in similar)}." if similar else ""
             findings.append(Finding(Problem.UNKNOWN_FUNCTION, r.name, r.package, r.call.line,
-                                    f"`{r.name}()` does not exist in {where}."))  # fmt: skip
+                                    f"`{r.name}()` does not exist in {where}.{instead}"))  # fmt: skip
         elif r.kind == Kind.NOT_ATTACHED:
             findings.append(Finding(Problem.MISSING_LIBRARY, r.name, r.package, r.call.line,
-                                    f"`{r.name}()` is in {r.package}, which the code never attaches: library({r.package})."))  # fmt: skip
+                                    f"Add `library({r.package})` at the start of the code: `{r.name}()` is in {r.package}, "
+                                    "which the code never attaches."))  # fmt: skip
         if r.kind in (Kind.FOUND, Kind.NOT_ATTACHED) and r.package:
             signature = installed.signatures.get((r.package, r.name))
             if signature is None or not signature.documented:

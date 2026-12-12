@@ -216,6 +216,10 @@ class CliOverQdrantTest(QdrantTestCase):
         self.assertIn("Documentation given to the model: stringr::str_pad", out)
         self.assertIn("stringr::str_pad", self.ollama.generate_requests[-1]["prompt"])
 
+        code, out = self.run_cli("ask", "pad a string with zeros", "--verify")
+        self.assertEqual(code, 0)
+        self.assertIn("0 corrections; 0 problems left", out)  # FakeOllama's answer has no code to correct
+
         code, out = self.run_cli("ask", "pad a string with zeros", "--no-rag")
         self.assertEqual(code, 0)
         self.assertIn("Without RAG", out)

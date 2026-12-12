@@ -57,6 +57,7 @@ class FakeOllama:
 
     def __init__(self, missing_model: bool = False) -> None:
         self.missing_model = missing_model
+        self.size_vram = 0  # bytes of the loaded model in GPU memory (/api/ps): 0 = on the CPU
         self.embed_requests: list[list[str]] = []
         self.generate_requests: list[dict] = []
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -93,6 +94,9 @@ class FakeOllama:
                 if self.path == "/api/tags":
                     pulled = [] if services.missing_model else services.PULLED
                     return self._send(200, {"models": [{"name": name} for name in pulled]})
+                if self.path == "/api/ps":  # what is loaded, and how much of it is in GPU memory
+                    loaded = {"name": "qwen3:1.7b", "size": 1000, "size_vram": services.size_vram}
+                    return self._send(200, {"models": [loaded]})
                 return self._send(404, {"error": f"unhandled GET {self.path}"})
 
             def do_POST(self):

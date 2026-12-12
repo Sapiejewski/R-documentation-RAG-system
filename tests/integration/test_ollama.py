@@ -3,7 +3,7 @@
 import unittest
 
 from rag.services.http import ServiceError
-from rag.services.ollama import OllamaEmbedder, OllamaLLM
+from rag.services.ollama import RESET_PROMPT, OllamaEmbedder, OllamaLLM
 from tests.fakes import DIM, FakeOllama
 
 
@@ -52,6 +52,29 @@ class OllamaLLMTest(OllamaTestCase):
         request = self.server.generate_requests[-1]
         self.assertEqual((request["model"], request["stream"], request["think"]), ("qwen3:1.7b", False, False))
         self.assertEqual(request["options"], {"temperature": 0, "seed": 0})  # repeatable comparisons
+        self.assertEqual(len(self.server.generate_requests), 1)  # no reset unless asked for
+
+    def test_processor_says_where_the_model_runs(self):
+        llm = OllamaLLM(self.server.url, "qwen3:1.7b")
+        self.assertEqual(llm.processor(), "CPU")
+        self.server.size_vram = 1000
+        self.assertEqual(llm.processor(), "GPU")
+        self.server.size_vram = 400
+        self.assertEqual(llm.processor(), "40% GPU")
+        self.assertEqual(OllamaLLM(self.server.url, "other:1b").processor(), "not loaded")
+
+    def test_unload_asks_ollama_to_drop_the_model(self):
+        OllamaLLM(self.server.url, "qwen3:1.7b").unload()
+        self.assertEqual(self.server.generate_requests[-1], {"model": "qwen3:1.7b", "keep_alive": 0})
+
+    def test_a_reproducible_answer_is_computed_from_scratch(self):
+        # Ollama reuses the beginning of the previous prompt; a reset prompt sharing nothing with
+        # ours, generating one token, comes first so that nothing can be reused.
+        OllamaLLM(self.server.url, "qwen3:1.7b", reproducible=True).generate("What does lm() do?")
+        reset, real = self.server.generate_requests[-2:]
+        self.assertEqual((reset["prompt"], reset["options"]["num_predict"]), (RESET_PROMPT, 1))
+        self.assertEqual(real["prompt"], "What does lm() do?")
+        self.assertNotIn("num_predict", real["options"])
 
 
 if __name__ == "__main__":

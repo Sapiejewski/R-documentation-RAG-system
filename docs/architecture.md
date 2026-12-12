@@ -60,7 +60,7 @@ Inside the Python package `rag`:
 | `ingestion/` | help-page text → sections → chunks (`rdtext`, `chunking`); registry; `Indexer` |
 | `retrieval/` | `VectorStore` protocol, in-memory store for tests, search |
 | `generation/` | answers with and without the retrieved documentation |
-| `verification/` | the R code of an answer: calls parsed with tree-sitter, resolved as R resolves them, checked against the installed signatures |
+| `verification/` | the R code of an answer: calls parsed with tree-sitter, resolved as R resolves them, checked against the installed signatures; the correction loop |
 | `services/` | clients of Ollama and Qdrant — the only network I/O — and their status |
 | `evaluation/` | retrieval metrics (hit@k, MRR); answers with vs without RAG |
 | `schemas.py` | pydantic models of everything that crosses a boundary (requests, answers, registry) |
