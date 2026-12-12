@@ -17,6 +17,7 @@ from rag.retrieval.search import format_hit, search
 from rag.services.http import ServiceError
 from rag.services.ollama import OllamaEmbedder, OllamaLLM
 from rag.services.qdrant import QdrantPackageRegistry, QdrantStore, signature_records
+from rag.verification.check import load_installed
 
 log = logging.getLogger(__name__)
 
@@ -120,8 +121,17 @@ def cmd_compare(args, settings: Settings) -> int:
             "correct" if result.without_rag.correct else "wrong", "correct" if result.with_rag.correct else "wrong",
         )  # fmt: skip
 
+    # The code of the answers is checked against the signatures of every indexed package.
+    registry = QdrantPackageRegistry(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
+    packages = {p for lib in registry.libraries() for p in registry.indexed(lib.library)}
+    signatures = signature_records(settings.qdrant_url, settings.collection, settings.qdrant_api_key)
+    installed = load_installed(signatures, packages)
+    log.info(
+        "compare: checking code against %d packages, %d signatures", len(installed.exports), len(installed.signatures)
+    )
+
     started = time.perf_counter()
-    results = answers.compare(cases, ask, progress)
+    results = answers.compare(cases, ask, installed, progress)
     summary = answers.summary(results)
     run = {
         "question_set": args.cases,
@@ -143,6 +153,13 @@ def cmd_compare(args, settings: Settings) -> int:
         f"{summary['correct_without_rag']:.0%}, with RAG {summary['correct_with_rag']:.0%} | documentation "
         f"retrieved {summary['docs_retrieved']:.0%} | seconds per answer: "
         f"{summary['seconds_per_answer_without_rag']:.1f} without, {summary['seconds_per_answer_with_rag']:.1f} with"
+    )
+    print(
+        f"answers with a hallucinated function or argument: {summary['hallucinating_without_rag']:.0%} without RAG, "
+        f"{summary['hallucinating_with_rag']:.0%} with | missing library(): "
+        f"{summary['missing_library_without_rag']:.0%} without, {summary['missing_library_with_rag']:.0%} with | "
+        f"code that does not parse: {summary['unparsable_without_rag']:.0%} without, "
+        f"{summary['unparsable_with_rag']:.0%} with"
     )
     print(f"Every answer: {out}")
     return 0

@@ -70,6 +70,12 @@ The largest packages dominate the first sync (`stats` 1158 chunks ≈ 5 min, `ut
 Still open:
 - [x] Host mode live: base R and the personal library; install and remove a package → sync, timed
 - [ ] Check `init.ps1` and the whole flow on Windows; check the flow on macOS
+- [ ] GPU vs CPU, measured under the same power conditions: embedding (chunks/s) and generation
+      (tokens/s, seconds per answer in `make compare`), and whether the answers stay identical.
+      Ready: `make doctor` checks whether Docker can use the card, and `init` starts on it when it
+      can. First try on battery: the GTX 1660 Ti stayed in power state P5 (memory at 810 MHz), so it
+      was no faster than the CPU (3.6 vs 3.3 chunks/s; 13 vs 26 tokens/s). It has to be repeated on
+      the charger, with the CPU measured again under the same profile
 
 **Gain:** sync time — full re-index vs package level vs package + chunk level; where the bottleneck
 is (R extraction, transport, embedding): embedding.
@@ -131,8 +137,20 @@ project apart (installed versions); the supervisor's decisions on methodology be
       version, from the documentation (`NAMESPACE` + Usage), stored per generation in
       `<name>_signatures`; `make signatures` compares them with the code: 0 of 5,496 exports differ
       ([ADR 28](decisions.md#adr-28))
-- [ ] Hallucination measure in `rag compare`: unknown functions and arguments in the answers, with
-      vs without RAG — before the loop, so that the loop has a number to improve
+- [x] Hallucination measure in `rag compare`: unknown functions and arguments in the answers, with
+      vs without RAG — before the loop, so that the loop has a number to improve. Calls resolved
+      as R does ([ADR 29](decisions.md#adr-29)). `make compare` (7 min 44 s on CPU,
+      `results/compare-versions-20261128-131317Z.json`):
+
+      | | Without RAG | With RAG |
+      |---|---|---|
+      | answers with the required code | 0 / 15 | 11 / 15 |
+      | answers with a hallucinated function or argument | 4 / 15 (5 in all) | 0 / 15 |
+      | answers missing a `library()` call | 3 / 15 | 8 / 15 |
+      | code that does not parse (console output aside) | 0 / 15 | 0 / 15 |
+
+      All 30 answers are identical to those of the first run two weeks earlier: with temperature 0
+      and a fixed seed, a run can be repeated exactly ([ADR 27](decisions.md#adr-27))
 - [ ] Verification loop: syntax → calls → do they exist in the installed version → (later) grounded
       in the context; a correction with the concrete error, at most N attempts
 - [ ] An API endpoint for questions (`POST /ask`); `rag ask` from the checkpoint as the CLI

@@ -34,6 +34,7 @@ the order they were made; a decision is never deleted — when a later one repla
 | 26 | [The version of the R reading code is part of the installation](#adr-26) | Accepted |
 | 27 | [First answer comparison: version-dependent questions, graded by required code](#adr-27) | Accepted |
 | 28 | [Function signatures from the documentation, checked against the code](#adr-28) | Accepted |
+| 29 | [Checking the code of answers: tree-sitter, resolved as R resolves calls](#adr-29) | Accepted |
 
 ---
 
@@ -474,3 +475,47 @@ only be checked for existence. `tools::codoc()` also found none in the Docker li
 this check on every package it accepts, so only packages from outside CRAN can diverge. Decided
 after reading the report: variant (a). `EXTRACTOR_VERSION` becomes 3, so every package is sent
 again once, with every vector reused.
+
+<a id="adr-29"></a>
+## 29. Checking the code of answers: tree-sitter, resolved as R resolves calls
+
+*2026-11 · Accepted; details in [design/verification.md](design/verification.md)*
+
+**Context.** To count hallucinated functions and arguments, the R code of an answer has to be
+parsed ([ADR 10](#adr-10): a real parser) in the service, which has no R. Every call in the first
+comparison was bare (`summarise()`, never `dplyr::summarise()`), so which package a call means has
+to be decided first.
+**Decision.**
+- **Parser:** tree-sitter with its R grammar (`tree-sitter`, `tree-sitter-language-pack`), a
+  widely used parser library. It parses incomplete code, which answers often are. In a spike on the
+  30 answers of the first comparison, it agreed with R's parser on which blocks parse.
+- **Resolving a call** (`rag/verification/calls.py`) as R does:
+  - the packages attached with `library()`/`require()`, the last one first, then R's default
+    packages;
+  - masking follows from that order;
+  - functions the code defines, and parameters of functions it defines, are skipped.
+- **Kinds of result:**
+  - a function no installed package has is a hallucination;
+  - an argument the function does not have is a hallucination, unless the function takes `...`.
+    An unambiguous abbreviation is accepted, as R accepts it;
+  - a function that exists but whose package the code never attaches is counted separately
+    (missing `library()`), not as a hallucination;
+  - each problem counts once per answer.
+- **Console output** pasted into a code block (`[1] ...`) is not code.
+
+**Consequences.**
+- The first check of the 30 saved answers found two bugs in the checker, both fixed:
+  - base's primitives (`c`, `sum`, `list`) were missing from its exports. They are not in
+    `base.rdx`. `EXTRACTOR_VERSION` 4 adds them from the documentation, including
+    `\special{return(value)}`;
+  - a repeated hallucination was counted on every call.
+- After the fixes: answers with a hallucinated function or argument, 4 of 15 without RAG and 0 of 15
+  with RAG.
+- Known blind spot: a bare call is looked up in every installed package, so an answer using a
+  function from another package that happens to have that name is not flagged. Examples are
+  `invoke()`, which "is" `rlang::invoke`, and `parallel()`, which "is" `lattice::parallel`.
+
+**Alternatives.**
+- Regular expressions: miss nesting, strings, comments and definitions.
+- R in the service's container: a second runtime only for parsing.
+- Asking the R client to parse: answers are checked in the service.

@@ -8,6 +8,10 @@ documentation in the prompt (rag/generation). For each answer we record:
     retrieved  with RAG: the rank of the first chunk from a help page that answers the question
                (`docs`), so a wrong answer can be told apart: retrieval missed it, or the model
                had the right page and still answered wrong
+    findings   the R code of the answer checked against the installed signatures
+               (rag/verification): hallucinated functions and arguments, a missing library(),
+               code that does not parse -- counted separately, since only the first two are
+               hallucinations
 """
 
 import re
@@ -20,6 +24,7 @@ from pydantic import TypeAdapter
 from rag.evaluation.retrieval import rank_of_first_relevant
 from rag.generation.answer import Answer
 from rag.schemas import AnswerCase
+from rag.verification.check import Finding, Installed, Problem, check, code_of
 
 
 def load_answer_cases(path: Path) -> list[AnswerCase]:
@@ -46,12 +51,22 @@ class Graded:
     found: tuple[str, ...]  # which of the case's `mentions` the answer contains
     correct: bool  # all of them
     retrieval_rank: int | None  # with RAG: rank of the first chunk from a `docs` page; else None
+    findings: tuple[Finding, ...] = ()  # its R code checked against the installed signatures
+
+    @property
+    def hallucinations(self) -> int:
+        return sum(f.problem.is_hallucination for f in self.findings)
+
+    def has(self, problem: Problem) -> bool:
+        return any(f.problem == problem for f in self.findings)
 
 
-def grade(case: AnswerCase, answer: Answer) -> Graded:
+def grade(case: AnswerCase, answer: Answer, installed: Installed | None = None) -> Graded:
+    """`installed`: what to check the answer's code against; None: not checked."""
     found = mentions_in(answer.text, case.mentions)
     rank = rank_of_first_relevant(list(answer.hits), tuple(case.docs)) if answer.used_rag else None
-    return Graded(answer, found, len(found) == len(case.mentions), rank)
+    findings = tuple(check(code_of(answer.text), installed)) if installed is not None else ()
+    return Graded(answer, found, len(found) == len(case.mentions), rank, findings)
 
 
 @dataclass(frozen=True)
@@ -64,12 +79,16 @@ class Comparison:
 def compare(
     cases: Sequence[AnswerCase],
     ask: Callable[[str, bool], Answer],
+    installed: Installed | None = None,
     progress: Callable[[int, Comparison], None] = lambda i, c: None,
 ) -> list[Comparison]:
-    """Ask every question with and without RAG. `ask(question, use_rag)` answers one."""
+    """Ask every question with and without RAG. `ask(question, use_rag)` answers one;
+    `installed`: what the code of the answers is checked against (None: not checked)."""
     results = []
     for i, case in enumerate(cases, start=1):
-        result = Comparison(case, grade(case, ask(case.question, True)), grade(case, ask(case.question, False)))
+        with_rag = grade(case, ask(case.question, True), installed)
+        without_rag = grade(case, ask(case.question, False), installed)
+        result = Comparison(case, with_rag, without_rag)
         progress(i, result)
         results.append(result)
     return results
@@ -85,16 +104,19 @@ def summary(results: Sequence[Comparison]) -> dict:
     def mean_seconds(graded: Sequence[Graded]) -> float:
         return sum(g.answer.retrieval_seconds + g.answer.generation.seconds for g in graded) / max(len(graded), 1)
 
-    with_rag = [r.with_rag for r in results]
-    without_rag = [r.without_rag for r in results]
-    return {
-        "questions": len(results),
-        "correct_with_rag": share([g.correct for g in with_rag]),
-        "correct_without_rag": share([g.correct for g in without_rag]),
-        "docs_retrieved": share([g.retrieval_rank is not None for g in with_rag]),
-        "seconds_per_answer_with_rag": mean_seconds(with_rag),
-        "seconds_per_answer_without_rag": mean_seconds(without_rag),
-    }
+    modes = {"with_rag": [r.with_rag for r in results], "without_rag": [r.without_rag for r in results]}
+    numbers: dict = {"questions": len(results)}
+    for mode, graded in modes.items():
+        numbers |= {
+            f"correct_{mode}": share([g.correct for g in graded]),
+            f"hallucinating_{mode}": share([g.hallucinations > 0 for g in graded]),
+            f"hallucinations_per_answer_{mode}": sum(g.hallucinations for g in graded) / max(len(graded), 1),
+            f"missing_library_{mode}": share([g.has(Problem.MISSING_LIBRARY) for g in graded]),
+            f"unparsable_{mode}": share([g.has(Problem.SYNTAX) for g in graded]),
+            f"seconds_per_answer_{mode}": mean_seconds(graded),
+        }
+    numbers["docs_retrieved"] = share([g.retrieval_rank is not None for g in modes["with_rag"]])
+    return numbers
 
 
 def to_record(results: Sequence[Comparison]) -> list[dict]:
@@ -109,6 +131,16 @@ def to_record(results: Sequence[Comparison]) -> list[dict]:
             "sources": list(a.sources),
             "seconds": round(a.retrieval_seconds + a.generation.seconds, 2),
             "tokens": a.generation.tokens,
+            "findings": [
+                {
+                    "problem": f.problem.value,
+                    "function": f.function,
+                    "package": f.package,
+                    "line": f.line,
+                    "message": f.message,
+                }
+                for f in g.findings
+            ],
             "text": a.text,
         }
 
@@ -118,16 +150,21 @@ def to_record(results: Sequence[Comparison]) -> list[dict]:
 
 
 def table(results: Sequence[Comparison]) -> str:
-    """A Markdown table: one row per question; the docs column is the retrieval rank."""
+    """A Markdown table: one row per question; correct (required code) and hallucinations
+    (unknown functions and arguments) per mode; the docs column is the retrieval rank."""
     mark = {True: "yes", False: "no"}
     lines = [
-        "| # | package | asks about (since) | without RAG | with RAG | docs retrieved |",
-        "|---|---|---|---|---|---|",
+        (
+            "| # | package | asks about (since) | correct without | correct with | hallucinations without | "
+            "hallucinations with | docs retrieved |"
+        ),
+        "|---|---|---|---|---|---|---|---|",
     ]
     for i, r in enumerate(results, start=1):
         rank = r.with_rag.retrieval_rank
         lines.append(
             f"| {i} | {r.case.package} | `{'`, `'.join(r.case.mentions)}` ({r.case.since}) | "
-            f"{mark[r.without_rag.correct]} | {mark[r.with_rag.correct]} | {f'#{rank}' if rank else 'missed'} |"
+            f"{mark[r.without_rag.correct]} | {mark[r.with_rag.correct]} | "
+            f"{r.without_rag.hallucinations} | {r.with_rag.hallucinations} | {f'#{rank}' if rank else 'missed'} |"
         )
     return "\n".join(lines)

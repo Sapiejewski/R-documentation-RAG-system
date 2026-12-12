@@ -48,6 +48,7 @@ clear error where it is used. A new requirement means a new row and a new check.
 | Linux: development files of libcurl and OpenSSL (R compiles `httr2`'s dependencies from source) | host | — | `httr2` (via `pkg-config`, before compiling) | no — needs `sudo`; the check prints the command | `sudo apt-get install -y libcurl4-openssl-dev libssl-dev` (Fedora: `libcurl-devel openssl-devel`) |
 | R packages `httr2` and `jsonlite` (`httr2` only suggests `jsonlite`, which reads the JSON answers, so it is not installed with it) | host | — | `httr2` | yes, with consent: `install.packages(...)` of the missing ones into the personal library (creating it) | `install.packages(c("httr2", "jsonlite"))` in R |
 | Docker with Compose v2, running | both | Compose v2 | `Docker` | no — a hint only | Linux: Docker Engine; macOS, Windows: Docker Desktop (started!) |
+| optional: an NVIDIA GPU Docker can use (`make up-gpu`) | both | NVIDIA driver; Linux: NVIDIA Container Toolkit | `GPU` (never a failure: without it, the CPU) | no — needs `sudo`; the check says what is missing | see [CPU or GPU](#cpu-or-gpu) |
 | R libraries to index | host | at least one exists | `libraries` | asks and saves the answer in `.env` | `RDOCS_LIBRARIES` in `.env` |
 | the `rag` API answers | both | — | `API` | yes, with consent: starts the services | `make up` |
 | Qdrant and Ollama ready, models pulled | both | — | `services` (from `GET /health`) | yes, with consent: starts the services, pulls the models | `make up` |
@@ -61,13 +62,15 @@ The same on every system from step 2 on: it is R code (`init()` in `src/client/s
 ```
 1. bootstrap (init.sh / init.ps1)    is there R? no -> show the install command, ask [y/N]
                                      declined -> instructions + Docker mode, stop
-2. checks R, httr2, Docker           a failed check with a fix -> "Fix it now? [Y/n]"
+2. checks R, httr2, Docker, GPU      a failed check with a fix -> "Fix it now? [Y/n]"
                                      still failing -> what to do, stop
+                                     (GPU never fails: it says whether Docker can use an NVIDIA card)
 3. choice of libraries               .libPaths() with package counts; numbers, or Enter = all;
                                      then any other folders (e.g. a project's renv library)
                                      -> RDOCS_LIBRARIES saved in .env (no .env yet: a copy of .env.example)
 4. checks libraries, API, services   API not answering / models missing -> "Fix it now?" ->
-                                     docker compose up + pull the models (what make up does)
+                                     docker compose up + pull the models: what make up-gpu does
+                                     if Docker can use the GPU, otherwise what make up does
 5. done                              "Ready. Index your libraries: make sync"
 ```
 
@@ -186,8 +189,35 @@ Target (M2, the R package): the client's settings move to R's standard location,
 | `make up-gpu` | `docker-compose.yml` + `docker-compose.gpu.yml` | an NVIDIA card; Ollama on GPU |
 
 `docker-compose.gpu.yml` only adds a GPU reservation for the `ollama` service. It is a separate
-file because on a machine without NVIDIA that reservation makes the start fail. It needs the NVIDIA
-Container Toolkit (Linux) or Docker Desktop with WSL2 (Windows).
+file because on a machine without NVIDIA that reservation makes the start fail. `make doctor`
+(check `GPU`) says whether this computer has an NVIDIA card and whether Docker can use it.
+
+What the GPU needs, besides the NVIDIA driver (`nvidia-smi` works):
+
+- **Linux:** the NVIDIA Container Toolkit, which lets Docker give a container the card. Once, with
+  `sudo` ([NVIDIA's guide](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)):
+
+  ```bash
+  # Debian, Ubuntu, Linux Mint: NVIDIA's package repository, then the toolkit
+  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
+    | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
+    | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
+    | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+  sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+  # Fedora instead:
+  #   curl -fsSL https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo \
+  #     | sudo tee /etc/yum.repos.d/nvidia-container-toolkit.repo && sudo dnf install -y nvidia-container-toolkit
+
+  # Every distribution: register the runtime with Docker and restart it
+  sudo nvidia-ctk runtime configure --runtime=docker
+  sudo systemctl restart docker
+  ```
+
+  `make doctor` should then say `Docker can use it: make up-gpu`.
+- **Windows:** Docker Desktop with the WSL2 backend passes the card through by itself (a current
+  NVIDIA driver for Windows is enough).
+- **macOS:** Docker cannot use the Mac's GPU, so `make up` (CPU) is the only option.
 
 To check, after using a model: `docker compose exec ollama ollama ps` → `PROCESSOR 100% GPU`.
 For scale: qwen3:1.7b runs at about 30 tokens/s on CPU and about 97 tokens/s on a GTX 1660 Ti.
@@ -242,6 +272,8 @@ reports in `GET /health` (Qdrant, Ollama, pulled models) — the same report the
 |---|---|---|
 | checks, questions, fixes, choice of libraries, writing `.env` | unit (R) | `tests/unit/r/test-setup.R`, `test-config.R` |
 | function signatures from the docs; their divergence from the code | unit (R), on a fixture package and on httr2 | `tests/unit/r/test-signatures.R`, `tests/fixtures/r/sigpkg/` |
+| resolving calls in answers; hallucinated functions and arguments | unit | `tests/unit/test_call_resolution.py`, `tests/unit/test_verification.py` |
+| signatures stored per generation | unit + integration + e2e | `tests/unit/test_indexing.py`, `tests/integration/test_qdrant.py`, `tests/e2e/test_sync.py` |
 | `GET /health` with the service status | contract + integration | `tests/contract/test_api.py`, `tests/integration/test_status.py` |
 | tidying libraries (gone folder, other origin, not chosen) | contract (R) + unit (Python) | `tests/contract/r/test-api.R`, `tests/unit/test_indexing.py` |
 | sync in Docker mode (with removing a package and a whole library) | e2e | `tests/e2e/test_sync.py` (`DockerModeTest`) |

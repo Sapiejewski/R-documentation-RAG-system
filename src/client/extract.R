@@ -12,7 +12,8 @@
 #   1  first version
 #   2  the library being read is put on .libPaths(), so pages that load their package render
 #   3  function signatures (exports, Usage) are sent too
-EXTRACTOR_VERSION <- 3L
+#   4  base's exports include its primitives (c, sum, list, ...), which base.rdx does not list
+EXTRACTOR_VERSION <- 4L
 
 tools::Rd2txt_options(underline_titles = FALSE, width = 80)
 
@@ -136,6 +137,13 @@ usage_signatures <- function(rd) {
   if (length(usage) == 0) return(list())
   # The parser of R CMD check: turns \usage{} into R calls; what it cannot parse it leaves out.
   entries <- tryCatch(tools:::.parse_usage_as_much_as_possible(usage), error = function(e) list())
+  # That parser skips \special{...}, meant for syntax such as `function( arglist ) expr`. Some
+  # of it is a plain call, e.g. base's \special{return(value)}: keep what parses as one.
+  for (element in usage) {
+    if (tag_of(element) != "\\special") next
+    entry <- tryCatch(str2lang(paste(unlist(element), collapse = "")), error = function(e) NULL)
+    if (is.call(entry) && !identical(entry[[1]], as.name("function"))) entries <- c(entries, list(entry))
+  }
   signatures <- list()
   for (entry in entries) {
     signature <- signature_of(entry)
@@ -171,7 +179,16 @@ package_signatures <- function(pkg, lib) {
   signatures <- list()
   db <- tools::Rd_db(pkg, lib.loc = lib)
   for (rd in db) signatures <- c(signatures, usage_signatures(rd))
-  list(exports = I(package_exports(pkg, lib)), signatures = signatures)
+  exports <- package_exports(pkg, lib)
+  if (!file.exists(file.path(lib, pkg, "NAMESPACE"))) {
+    # base: no NAMESPACE, so everything is exported -- also its primitives (c, sum, list, ...),
+    # which are built into R and so missing from base.rdx, but documented like any function.
+    for (signature in signatures) {
+      if (signature$method_for == "") exports <- c(exports, signature$name)
+    }
+    exports <- sort(unique(exports))
+  }
+  list(exports = I(exports), signatures = signatures)
 }
 
 # Experiments: install packages into the Docker-only library from the image's

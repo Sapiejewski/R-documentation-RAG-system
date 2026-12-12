@@ -216,6 +216,10 @@ measured with the same `compare`. The correction is shown to the user (ADR 10).
 
 - Is tree-sitter's R grammar close enough to R's parser? Decided by a test while implementing.
 - Answers often leave out `library()` (the question names the package, so the model assumes it).
-  Should "installed, but not attached" count against the answer? It would fail when run as is,
-  but a reader would add `library(dplyr)`. Proposal: report it as its own kind, count only
-  unknown functions and arguments as hallucinations, and show both numbers.
+  Decided: a missing `library()` is reported as its own kind, and only unknown functions and
+  arguments count as hallucinations; both numbers are shown. In the first comparison, 8 of 15
+  answers with RAG left it out, against 3 of 15 without.
+- A bare call is looked up in every installed package when nothing attached has it. That hides
+  some errors: `invoke()` in a dplyr answer "is" `rlang::invoke`, and `parallel()` "is"
+  `lattice::parallel`. Restricting the lookup to the packages the question is about would catch
+  them, at the cost of false alarms on helpers from other packages. To be measured on more answers.

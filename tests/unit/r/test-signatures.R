@@ -68,3 +68,8 @@ test_that("on a real package the signatures read from the docs match the code", 
   expect_equal(nrow(found[found$kind != "exported, no Usage", ]), 0)
   expect_true(length(package_signatures("httr2", lib)$signatures) > 100)
 })
+
+test_that("base's exports include its primitives, which are built in rather than in base.rdx", {
+  exports <- as.character(package_signatures("base", .Library)$exports)
+  expect_true(all(c("c", "sum", "list", "return", "mean") %in% exports))
+})

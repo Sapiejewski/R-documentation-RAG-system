@@ -113,3 +113,20 @@ test_that("missing system libraries for compiling httr2 are detected with the re
   expect_true(Sys.which("pkg-config") != "")
   expect_setequal(missing_system_libraries(), c("libcurl", "openssl"))
 })
+
+test_that("the GPU check never fails, and says which start fits and what is missing", {
+  none <- check_gpu(gpu = "", runtime = FALSE, windows = FALSE)
+  expect_true(none$ok)
+  expect_match(none$detail, "CPU \\(make up\\)")
+
+  ready <- check_gpu(gpu = "NVIDIA GeForce GTX 1660 Ti, 6144 MiB", runtime = TRUE, windows = FALSE)
+  expect_true(ready$ok)
+  expect_match(ready$detail, "make up-gpu")
+
+  no_toolkit <- check_gpu(gpu = "NVIDIA GeForce GTX 1660 Ti, 6144 MiB", runtime = FALSE, windows = FALSE)
+  expect_true(no_toolkit$ok) # the CPU still works: not a failure
+  expect_match(no_toolkit$detail, "NVIDIA Container Toolkit")
+
+  windows <- check_gpu(gpu = "NVIDIA GeForce RTX 3060, 12288 MiB", runtime = FALSE, windows = TRUE)
+  expect_match(windows$detail, "WSL2")
+})

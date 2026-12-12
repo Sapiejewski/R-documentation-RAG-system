@@ -4,13 +4,12 @@ and the question set in eval/answers/."""
 import unittest
 from pathlib import Path
 
-import pytest
-
 from rag.evaluation.answers import compare, grade, load_answer_cases, mentions_in, summary, table, to_record
 from rag.generation.answer import Answer
 from rag.retrieval.vector_store import Hit
 from rag.schemas import AnswerCase
 from rag.services.ollama import Generation
+from rag.verification.check import Installed, Problem, Signature
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -82,26 +81,47 @@ class CompareTest(unittest.TestCase):
     def test_the_table_has_a_row_per_question(self):
         lines = table(self.results).splitlines()
         self.assertEqual(len(lines), 2 + 2)
-        self.assertIn("| 1 | dplyr | `pick(` (1.1.0) | no | yes | #1 |", lines)
+        self.assertIn("| 1 | dplyr | `pick(` (1.1.0) | no | yes | 0 | 0 | #1 |", lines)
+
+
+INSTALLED = Installed(
+    exports={"base": frozenset({"library", "sum"}), "dplyr": frozenset({"mutate", "pick"})},
+    signatures={("dplyr", "pick"): Signature(("...",), dots=True, documented=True)},
+)
 
 
 class HallucinationMeasureTest(unittest.TestCase):
-    """What `compare` must report once answers are checked against the signatures (M3)."""
+    """The code of each answer is checked against the installed signatures (rag/verification)."""
 
-    @pytest.mark.xfail(reason="OPEN (M3): compare reports a missing library() apart from hallucinations")
-    def test_a_missing_library_call_is_reported_apart_from_hallucinations(self):
-        # "mutate(df, y = 1)" without library(dplyr): the function exists, but the code would fail
-        # as is. It is its own number, not a hallucination (docs/design/verification.md).
-        s = summary(self.results_of("Use mutate(df, y = 1)."))
-        self.assertEqual((s["answers_with_hallucination"], s["answers_missing_library"]), (0.0, 1.0))
+    def results_of(self, with_rag: str, without_rag: str):
+        def ask(question: str, use_rag: bool) -> Answer:
+            return reply(with_rag, "pick") if use_rag else reply(without_rag)
 
-    @pytest.mark.xfail(reason="OPEN (M3): compare reports unknown functions and arguments")
+        return compare([CASE], ask, INSTALLED)
+
     def test_an_unknown_function_is_a_hallucination(self):
-        s = summary(self.results_of("library(dplyr)\ninvoke(f, x)"))
-        self.assertEqual(s["answers_with_hallucination"], 1.0)
+        results = self.results_of("```r\nlibrary(dplyr)\npick(a)\n```", "```r\nlibrary(dplyr)\ninvoke(f, x)\n```")
+        s = summary(results)
+        self.assertEqual((s["hallucinating_with_rag"], s["hallucinating_without_rag"]), (0.0, 1.0))
+        self.assertEqual(s["hallucinations_per_answer_without_rag"], 1.0)
+        finding = to_record(results)[0]["without_rag"]["findings"][0]
+        self.assertEqual((finding["problem"], finding["function"]), ("unknown_function", "invoke"))
 
-    def results_of(self, text: str):
-        return compare([CASE], lambda question, use_rag: reply(text, "pick") if use_rag else reply(text))
+    def test_a_missing_library_call_is_reported_apart_from_hallucinations(self):
+        # mutate() without library(dplyr): the function exists, but the code would fail as is. It
+        # is its own number, not a hallucination (docs/design/verification.md).
+        s = summary(self.results_of("```r\nmutate(df, y = 1)\n```", "```r\nlibrary(dplyr)\nmutate(df)\n```"))
+        self.assertEqual((s["hallucinating_with_rag"], s["missing_library_with_rag"]), (0.0, 1.0))
+        self.assertEqual(s["missing_library_without_rag"], 0.0)
+
+    def test_code_that_does_not_parse_is_counted(self):
+        s = summary(self.results_of("```r\nsum(c(1, 2)\n```", "No code."))
+        self.assertEqual((s["unparsable_with_rag"], s["unparsable_without_rag"]), (1.0, 0.0))
+
+    def test_without_the_signatures_nothing_is_checked(self):
+        graded = grade(CASE, reply("```r\ninvoke(f)\n```"))
+        self.assertEqual((graded.findings, graded.hallucinations), ((), 0))
+        self.assertFalse(graded.has(Problem.UNKNOWN_FUNCTION))
 
 
 class QuestionSetTest(unittest.TestCase):

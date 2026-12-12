@@ -152,9 +152,19 @@ check_libraries <- function() {
   check_result(TRUE, paste(c(source, describe_libraries(libraries)), collapse = "\n"))
 }
 
-# Start the services and pull the models (what `make up` does).
+# Can Ollama run on the GPU here? An NVIDIA card, and Docker able to give it to a container.
+gpu_usable <- function() {
+  nvidia_gpu() != "" && (.Platform$OS.type == "windows" || docker_has_nvidia_runtime())
+}
+
+# Start the services and pull the models: what `make up` does, or `make up-gpu` when the GPU
+# can be used (the compose files: docs/setup.md, "CPU or GPU").
 start_services <- function() {
-  docker_compose(c("up", "-d", "--wait", "--build", "qdrant", "ollama", "rag"))
+  files <- c("-f", "docker-compose.yml")
+  if (gpu_usable()) files <- c(files, "-f", "docker-compose.gpu.yml")
+  cat(if (gpu_usable()) "Starting the services, Ollama on the GPU (make up-gpu).\n"
+      else "Starting the services, Ollama on the CPU (make up).\n")
+  docker_compose(c(files, "up", "-d", "--wait", "--build", "qdrant", "ollama", "rag"))
   docker_compose(c("run", "--rm", "ollama-init"))
 }
 
@@ -190,10 +200,44 @@ check_services <- function() {
 }
 
 # Every check, in the order they depend on each other.
+# --- GPU (optional) ---------------------------------------------------------------------------
+
+# The NVIDIA card of this computer, as nvidia-smi names it ("NVIDIA GeForce GTX 1660 Ti, 6144 MiB"),
+# or "" if there is none (or no driver).
+nvidia_gpu <- function() {
+  if (Sys.which("nvidia-smi") == "") return("")
+  output <- suppressWarnings(system2("nvidia-smi", c("--query-gpu=name,memory.total", "--format=csv,noheader"),
+                                     stdout = TRUE, stderr = FALSE))
+  if (!is.null(attr(output, "status")) || length(output) == 0) return("")
+  output[[1]]
+}
+
+# Can Docker give a container the NVIDIA card? On Linux that takes the NVIDIA Container Toolkit,
+# which adds the runtime "nvidia" to Docker.
+docker_has_nvidia_runtime <- function() {
+  # shQuote: system2 passes its arguments through the shell, which would split at the space.
+  runtimes <- run_docker(c("info", "--format", shQuote("{{json .Runtimes}}")))
+  !is.null(runtimes) && grepl('"nvidia"', paste(runtimes, collapse = ""), fixed = TRUE)
+}
+
+# Never a failure: without a GPU everything runs on the CPU, only slower. It says which of
+# `make up` / `make up-gpu` fits, and what is missing for the GPU. (Arguments: tests pass their own.)
+check_gpu <- function(gpu = nvidia_gpu(), runtime = docker_has_nvidia_runtime(),
+                      windows = .Platform$OS.type == "windows") {
+  if (gpu == "") return(check_result(TRUE, "no NVIDIA card: Ollama runs on the CPU (make up)"))
+  if (windows) return(check_result(TRUE, paste(gpu, "- Docker Desktop passes it through WSL2: make up-gpu")))
+  if (runtime) return(check_result(TRUE, paste(gpu, "- Docker can use it: make up-gpu")))
+  check_result(TRUE, paste0(
+    gpu, " - but Docker cannot use it yet, so Ollama runs on the CPU (make up)\n",
+    "for the GPU: install the NVIDIA Container Toolkit (docs/setup.md, \"CPU or GPU\"), then make up-gpu"
+  ))
+}
+
 CHECKS <- list(
   R = check_r,
   httr2 = check_httr2,
   Docker = check_docker,
+  GPU = check_gpu,
   libraries = check_libraries,
   API = check_api,
   services = check_services
@@ -268,7 +312,7 @@ choose_libraries <- function() {
 
 init <- function() {
   cat("Checking what the project needs (README.md).\n\n")
-  if (!run_checks(c("R", "httr2", "Docker"), fix = TRUE)) {
+  if (!run_checks(c("R", "httr2", "Docker", "GPU"), fix = TRUE)) {
     stop("fix the problems above, then run ", command_for("init"), " again", call. = FALSE)
   }
   cat("\n")
